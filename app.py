@@ -7,10 +7,18 @@ import web_connection
 import weather_set
 import ai_assistant
 import vector_store
+from ayarlar import eksik_anahtarlar
 
 def main():
     # --- SAYFA AYARLARI ---
     st.set_page_config(page_title="VibeWeather", page_icon="🦆", layout="centered")
+
+    eksik = eksik_anahtarlar()
+    if eksik:
+        st.error("Eksik API anahtarı: " + ", ".join(eksik))
+        st.info("`.env.example` dosyasını `.env` adıyla kopyala, anahtarları doldur ve uygulamayı yeniden başlat. "
+                "Streamlit Cloud'da aynı adları **Settings > Secrets** bölümüne ekle.")
+        st.stop()
 
     # --- SIDEBAR (FİLTRELER & GEÇMİŞ) ---
     with st.sidebar:
@@ -63,8 +71,11 @@ def main():
     # --- BAŞLANGIÇ ---
     if "db_ready" not in st.session_state:
         with st.spinner("Sistem hazırlanıyor..."):
-            if vector_store.initialize_vector_db() is None:
-                st.error("Veritabanı hatası!")
+            try:
+                vector_store.initialize_vector_db()
+            except Exception as e:
+                print("Veritabanı hatası:", e)
+                st.error("Veritabanı hazırlanamadı. PINECONE_API_KEY değerini ve internet bağlantını denetle.")
                 st.stop()
             st.session_state.db_ready = True
 

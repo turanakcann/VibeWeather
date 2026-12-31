@@ -1,10 +1,15 @@
-import os
 import json
-from openai import OpenAI
-from dotenv import load_dotenv
+from functools import lru_cache
 
-load_dotenv()
-client = OpenAI(api_key=os.getenv('GPT_API_KEY'))
+from openai import OpenAI
+
+from ayarlar import anahtar
+
+
+@lru_cache(maxsize=1)
+def get_client():
+    # İçe aktarırken değil ilk kullanımda kurulur; yoksa anahtar eksikken uygulama açılamaz.
+    return OpenAI(api_key=anahtar("OPENAI_API_KEY"))
 
 def extract_city_request(user_input):
     """
@@ -16,14 +21,15 @@ def extract_city_request(user_input):
     ÇIKTI JSON: {"city": "ŞehirAdı"}
     """
     try:
-        response = client.chat.completions.create(
+        response = get_client().chat.completions.create(
             model="gpt-4o-mini",
             messages=[{"role": "system", "content": system_msg}, {"role": "user", "content": user_input}],
             response_format={"type": "json_object"},
             temperature=0
         )
         return json.loads(response.choices[0].message.content).get("city")
-    except:
+    except Exception as e:
+        print("Şehir algılama hatası:", e)
         return None
 
 def get_chat_response(messages_history, weather_info, movie_data, drink_data, user_preferences=""):
@@ -62,11 +68,12 @@ def get_chat_response(messages_history, weather_info, movie_data, drink_data, us
     full_messages = [{"role": "system", "content": system_message}] + messages_history
 
     try:
-        response = client.chat.completions.create(
+        response = get_client().chat.completions.create(
             model="gpt-4o-mini",
             messages=full_messages,
             temperature=0.75 # Yaratıcılığı çok az artırdım ki daha detaylı konuşsun
         )
         return response.choices[0].message.content
-    except:
+    except Exception as e:
+        print("Yanıt üretme hatası:", e)
         return "Bağlantıda küçük bir sorun oldu, ama modumuz yerinde! Tekrar dener misin?"

@@ -17,7 +17,7 @@ def render_ui_and_get_location():
     
     with col1:
         # Manuel Giriş
-        manual_input = st.text_input("", placeholder="Şehir yaz... (Örn: Kadıköy, İzmir)", label_visibility="collapsed")
+        manual_input = st.text_input("Şehir", placeholder="Şehir yaz... (Örn: Kadıköy, İzmir)", label_visibility="collapsed")
 
     with col2:
         # GPS Butonu (Tıklanınca hafızayı True yapar)

@@ -1,7 +1,7 @@
 # 🌤️ VibeWeather - Mood & Weather Assistant
 
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://vibeweather.streamlit.app/)
-![Python](https://img.shields.io/badge/Python-3.9%2B-blue)
+![Python](https://img.shields.io/badge/Python-3.11%2B-blue)
 ![OpenAI](https://img.shields.io/badge/AI-OpenAI%20GPT--4o-green)
 ![Pinecone](https://img.shields.io/badge/Vector%20DB-Pinecone-orange)
 
@@ -44,31 +44,43 @@ VibeWeather:
 
 ## ⚙️ Kurulum ve Çalıştırma
 
-Projeyi kendi bilgisayarınızda çalıştırmak için adımları takip edin:
+Python 3.11 veya üstü gerekir. Projeyi kendi bilgisayarınızda çalıştırmak için adımları takip edin:
 
 1.  **Repoyu Klonlayın:**
     ```bash
-    git clone [https://github.com/turanakcann/VibeWeather.git](https://github.com/turanakcann/VibeWeather.git)
+    git clone https://github.com/turanakcann/VibeWeather.git
     cd VibeWeather
     ```
 
-2.  **Gerekli Kütüphaneleri Yükleyin:**
+2.  **Sanal Ortam Kurun ve Kütüphaneleri Yükleyin:**
     ```bash
+    python -m venv venv
+    venv\Scripts\activate          # Windows
+    source venv/bin/activate       # macOS / Linux
     pip install -r requirements.txt
     ```
 
 3.  **Environment (.env) Dosyasını Oluşturun:**
-    Proje ana dizinine `.env` adında bir dosya açın ve aşağıdaki API anahtarlarınızı ekleyin:
-    ```env
-    OPENAI_API_KEY="sk-..."
-    WEATHER_API_KEY="..."
-    PINECONE_API_KEY="..."
-    ```
+    `.env.example` dosyasını `.env` adıyla kopyalayın ve anahtarları doldurun:
+
+    | Anahtar | Nereden alınır |
+    |---|---|
+    | `OPENAI_API_KEY` | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) (ücretli) |
+    | `WEATHER_API_KEY` | [weatherapi.com](https://www.weatherapi.com/) |
+    | `PINECONE_API_KEY` | [app.pinecone.io](https://app.pinecone.io/) |
 
 4.  **Uygulamayı Başlatın:**
     ```bash
     streamlit run app.py
     ```
+    İlk açılışta dil modeli iner ve film veritabanı Pinecone'a yüklenir; bu birkaç dakika sürebilir. Sonraki açılışlarda beklenmez.
+
+5.  **Testler (isteğe bağlı, anahtar gerekmez):**
+    ```bash
+    python -m unittest
+    ```
+
+**Streamlit Cloud'da yayınlamak için** aynı üç anahtarı uygulamanın **Settings > Secrets** bölümüne ekleyin.
 
 ---
 

@@ -1,13 +1,11 @@
 # weather_set.py
 
-import os
 import requests
-from dotenv import load_dotenv
 
-load_dotenv()
+from ayarlar import anahtar
 
-WEATHER_API_KEY = os.getenv('WEATHER_API_KEY')
-BASE_URL = "http://api.weatherapi.com/v1/current.json"
+WEATHER_API_KEY = anahtar("WEATHER_API_KEY")
+BASE_URL = "https://api.weatherapi.com/v1/current.json"
 BANNED_NAMES = ["Turkey", "Türkiye", "Null", "Asia/Istanbul"]
 
 def get_weather_data(query_location):

@@ -1,15 +1,13 @@
+import re
 import streamlit as st
-import os
 import time
 from sentence_transformers import SentenceTransformer
 from datasets import load_dataset
 from pinecone import Pinecone, ServerlessSpec
-from dotenv import load_dotenv
-
-load_dotenv()
+from ayarlar import anahtar
 
 INDEX_NAME = "vibeweather-db"
-PINECONE_API_KEY = os.getenv('PINECONE_API_KEY')
+PINECONE_API_KEY = anahtar("PINECONE_API_KEY")
 
 # --- EKSTRA MANUEL FİLM/DİZİ LİSTESİ (ÖZEL SEÇKİ) ---
 MANUAL_MOVIES = [
@@ -115,12 +113,26 @@ def initialize_vector_db():
     
     # Eğer namespace hiç yoksa veya çok az veri varsa yükle
     if 'movies' not in stats.namespaces or stats.namespaces.get('movies', {}).get('vector_count', 0) < 50:
+        # Özel seçki önce ve ayrı yüklenir: Hugging Face'e ulaşılamasa da film önerisi çalışır.
         try:
-            # A. Önce Hugging Face Verisi
+            vectors = []
+            for i, item in enumerate(MANUAL_MOVIES):
+                search_text = f"{item['title']} {item['type']} {item['genre']} {item['summary']} {item['context']}"
+                display_text = f"**{item['title']}** ({item['type']} • {item['genre']}) — {item['summary']}"
+
+                vectors.append({
+                    "id": f"movie_manual_{i}",
+                    "values": model.encode(search_text).tolist(),
+                    "metadata": {"text": display_text, "type": "movie"}
+                })
+            index.upsert(vectors, namespace="movies")
+        except Exception as e:
+            print("Özel film listesi yükleme hatası:", e)
+
+        try:
             dataset = load_dataset("gamzeyy/film_data", split="train")
             vectors = []
-            
-            # Hugging Face verilerini ekle
+
             for i, item in enumerate(dataset):
                 title   = item.get('title', 'İsimsiz Film')
                 mtype   = item.get('type', 'Film')
@@ -137,22 +149,9 @@ def initialize_vector_db():
                 if len(vectors) >= 100:
                     index.upsert(vectors, namespace="movies")
                     vectors = []
-            
-            # B. Şimdi Bizim Manuel Listeyi Ekle (Vibe İçin Kritik!)
-            for i, item in enumerate(MANUAL_MOVIES):
-                search_text = f"{item['title']} {item['type']} {item['genre']} {item['summary']} {item['context']}"
-                display_text = f"**{item['title']}** ({item['type']} • {item['genre']}) — {item['summary']}"
-                
-                vectors.append({
-                    "id": f"movie_manual_{i}", # Özel ID
-                    "values": model.encode(search_text).tolist(),
-                    "metadata": {"text": display_text, "type": "movie"}
-                })
-            
-            # Kalanları gönder
+
             if vectors:
                 index.upsert(vectors, namespace="movies")
-                
         except Exception as e:
             print("Film yükleme hatası:", e)
 
@@ -182,10 +181,8 @@ def search_by_weather(weather_desc, namespace, top_k=4):
     index = pc.Index(INDEX_NAME)
     model = load_embedding_model()
 
-    try:
-        temp = float(weather_desc.split()[-2])
-    except:
-        temp = 20
+    derece = re.search(r"(-?\d+(?:\.\d+)?) derece", weather_desc)
+    temp = float(derece.group(1)) if derece else 20
 
     if namespace == "drinks":
         if temp <= 15:
