@@ -1,7 +1,6 @@
 # app.py
 
 import streamlit as st
-import sqlite3
 import time
 import web_connection
 import weather_set
@@ -41,27 +40,18 @@ def main():
         
         # 2. GEÇMİŞ SOHBETLER
         st.header("🗂️ Geçmiş")
-        try:
-            conn = sqlite3.connect('vibeweather_chat.db')
-            c = conn.cursor()
-            c.execute('CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, request TEXT, response TEXT)')
-            c.execute("SELECT id, request, response FROM chats ORDER BY id DESC LIMIT 10")
-            rows = c.fetchall()
-            conn.close()
-            
-            if rows:
-                for chat_id, req, res in rows:
-                    btn_label = req[:22] + "..." if len(req) > 22 else req
-                    if st.button(f"💬 {btn_label}", key=f"hist_{chat_id}", use_container_width=True):
-                        st.session_state.messages = [
-                            {"role": "user", "content": req},
-                            {"role": "assistant", "content": res}
-                        ]
-                        st.rerun()
-            else:
-                st.caption("Henüz geçmiş yok.")
-        except:
-            st.error("Geçmiş yüklenemedi.")
+        # Yalnızca bu ziyaretçinin oturumunda durur; ortak dosyada tutulsa herkes ötekilerin sohbetini görürdü.
+        gecmis = st.session_state.setdefault("gecmis", [])
+        for i, (req, res) in reversed(list(enumerate(gecmis))[-10:]):
+            btn_label = req[:22] + "..." if len(req) > 22 else req
+            if st.button(f"💬 {btn_label}", key=f"hist_{i}", use_container_width=True):
+                st.session_state.messages = [
+                    {"role": "user", "content": req},
+                    {"role": "assistant", "content": res}
+                ]
+                st.rerun()
+        if not gecmis:
+            st.caption("Henüz geçmiş yok.")
 
         st.markdown("---")
         if st.button("🗑️ Temizle", use_container_width=True):
@@ -196,13 +186,7 @@ def main():
                 with st.chat_message("assistant"):
                     st.markdown(ai_response)
 
-                try:
-                    conn = sqlite3.connect('vibeweather_chat.db')
-                    c = conn.cursor()
-                    c.execute("INSERT INTO chats (request, response) VALUES (?, ?)", (prompt, ai_response))
-                    conn.commit()
-                    conn.close()
-                except: pass
+                st.session_state.gecmis.append((prompt, ai_response))
 
                 if location_changed:
                     time.sleep(1)

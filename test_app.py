@@ -71,8 +71,11 @@ class Akis(unittest.TestCase):
             at.text_input[0].set_value("İzmir").run()
             self.assertTrue(any("9°C" in m.value for m in at.markdown))
             at.chat_input[0].set_value("Film öner").run()
-        self.assertFalse(at.exception)
-        self.assertIn("Sahlep iç.", [m.value for m in at.markdown])
+            self.assertFalse(at.exception)
+            self.assertIn("Sahlep iç.", [m.value for m in at.markdown])
+            self.assertIn("💬 Film öner", [b.label for b in at.run().button])
+            baska = AppTest.from_file("app.py").run()
+            self.assertNotIn("💬 Film öner", [b.label for b in baska.button])
 
 
 if __name__ == "__main__":
