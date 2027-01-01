@@ -38,7 +38,7 @@ VibeWeather:
 * **Vector Database:** [Pinecone](https://www.pinecone.io/)
 * **Embedding Model:** `paraphrase-multilingual-MiniLM-L12-v2` (Sentence Transformers)
 * **Weather Data:** [WeatherAPI](https://www.weatherapi.com/)
-* **Data Source:** [Wikidata](https://www.wikidata.org) (CC0, yaklaşık 19 bin film ve dizi, `veri/filmler.json.gz`), [gamzeyy/film_data](https://huggingface.co/datasets/gamzeyy/film_data) (Hugging Face) ve kaynaklı Türkçe içecek listesi (`icecekler.py`)
+* **Data Source:** [Wikidata](https://www.wikidata.org) (CC0, yaklaşık 23 bin film ve dizi, 5 bini Türk yapımı, `veri/filmler.json.gz`), [gamzeyy/film_data](https://huggingface.co/datasets/gamzeyy/film_data) (Hugging Face) ve kaynaklı Türkçe içecek listesi (`icecekler.py`)
 
 ---
 

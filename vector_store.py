@@ -10,10 +10,11 @@ from datasets import load_dataset
 from pinecone import Pinecone, ServerlessSpec
 from ayarlar import anahtar
 from icecekler import ICECEKLER
+from turler import kucult, turkce_turler
 
 INDEX_NAME = "vibeweather-db"
 # Liste değişince sondaki sayıyı artır: yayındaki uygulama yeni listeyi o zaman yükler.
-ALANLAR = {"movies": "movies-2", "drinks": "drinks-2"}
+ALANLAR = {"movies": "movies-3", "drinks": "drinks-3"}
 FILM_DOSYASI = Path(__file__).parent / "veri" / "filmler.json.gz"
 PINECONE_API_KEY = anahtar("PINECONE_API_KEY")
 
@@ -58,7 +59,7 @@ MANUAL_MOVIES = [
 
 # Yan menüdeki film türü -> Wikidata ve Hugging Face tür adlarında aranan kökler, aramaya eklenen ruh hâli
 FILM_TURLERI = {
-    "Aksiyon / Macera": (r"aksiyon|macera|action|adventure|savaş|war film|martial", "hareketli heyecanlı tempolu"),
+    "Aksiyon / Macera": (r"aksiyon|macera|action|adventure|savaş|dövüş|martial", "hareketli heyecanlı tempolu"),
     "Bilim Kurgu / Fantastik": (r"bilim ?-?kurgu|fantas|science fiction|scifi|distopya|dystop|süper kahraman|superhero", "hayal gücü uzay büyülü başka dünya"),
     "Komedi": (r"komedi|comedy|sitcom|parodi|hiciv", "eğlenceli neşeli gülmek iyi hissettiren"),
     "Dram": (r"dram", "duygusal derin gerçekçi"),
@@ -76,11 +77,11 @@ def film_etiketleri(turler):
     return [ad for ad, (kok, _) in FILM_TURLERI.items() if re.search(kok, metin)]
 
 
-def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None, tum_turler=""):
+def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None, tum_turler="", yerli=False):
     """Aranacak metin, ekranda görünecek metin ve süzme bilgisi."""
     etiket = film_etiketleri(tum_turler or turler)
     ruh = " ".join(FILM_TURLERI[e][1] for e in etiket)
-    if re.search(r"türk|\byerli", kucult(f"{ozet} {baglam}")):
+    if yerli or re.search(r"türk|\byerli", kucult(f"{ozet} {baglam}")):
         etiket.append("Yerli")
     bilgi = " • ".join(x for x in (tip, str(yil or ""), turler) if x)
     kayit = {"text": f"**{ad}** ({bilgi})" + (f" — {ozet}" if ozet else ""), "type": "movie", "etiket": etiket}
@@ -99,13 +100,13 @@ def film_kayitlari():
             if f["yonetmen"]:
                 ek += "; yönetmen: " + ", ".join(f["yonetmen"])
             kayitlar.append(film_kaydi(f["id"], f["ad"], f["tip"], ", ".join(f["tur"][:4]), ek, yil=f["yil"], sira=sira,
-                                       tum_turler=", ".join(f["tur"])))
+                                       tum_turler=", ".join(f["tur"]), yerli=f.get("yerli", False)))
     return kayitlar
 
 
 def icecek_kayitlari():
     return [(i["id"], f"{i['ad']} {' '.join(i['etiket'])} {i['aciklama']} {i['baglam']}",
-             {"text": f"**{i['ad']}** ({', '.join(i['etiket'])}): {i['aciklama']}", "type": "drink",
+             {"text": f"**{i['ad']}** ({', '.join(i['etiket'])}): {i['aciklama']} {i.get('hazirlik', '')}".strip(), "type": "drink",
               "etiket": i["etiket"], "hava": i["hava"]}) for i in ICECEKLER]
 
 
@@ -153,7 +154,7 @@ def initialize_vector_db():
         try:
             yukle(index, model, [
                 film_kaydi(f"movie_hf_{i}", o.get("title") or "İsimsiz Film", "Dizi" if o.get("type") == "SHOW" else "Film",
-                           re.sub(r"[\[\]']", "", o.get("genre") or ""), (o.get("summary") or "")[:200])
+                           ", ".join(turkce_turler(re.findall(r"'([^']+)'", o.get("genre") or ""))), (o.get("summary") or "")[:200])
                 for i, o in enumerate(load_dataset("gamzeyy/film_data", split="train"))
             ], ALANLAR["movies"])
         except Exception as e:
@@ -176,10 +177,6 @@ HAVA_RUHU = (
     (r"bulut|kapalı", "sakin düşündüren dram"),
 )
 ISTEMIYOR = re.compile(r"olmas[ıi]n|istemiyor|sevm[ei]|hariç|değil|dışında")
-
-
-def kucult(metin):
-    return metin.replace("İ", "i").replace("I", "ı").lower()
 
 
 def hava_grubu(derece):

@@ -1,4 +1,6 @@
 """Uygulamayı sahte servislerle açar: ağa çıkmaz, anahtar ve model indirmesi gerektirmez."""
+import gzip
+import json
 import os
 import sys
 import types
@@ -16,6 +18,7 @@ from streamlit.testing.v1 import AppTest
 import ai_assistant
 import ayarlar
 import vector_store
+import turler
 import weather_set
 from icecekler import ICECEKLER
 
@@ -87,10 +90,19 @@ class Oneriler(unittest.TestCase):
         self.assertEqual(len(idler), len(vector_store.film_kayitlari()) + len(ICECEKLER))
 
     def test_dolu_veritabani_yeniden_yuklenmez(self):
-        self.assertEqual(self.yukle({"movies-2": 10 ** 6, "drinks-2": 10 ** 6}), [])
+        self.assertEqual(self.yukle({"movies-3": 10 ** 6, "drinks-3": 10 ** 6}), [])
 
 
 class Listeler(unittest.TestCase):
+    def test_turler_turkce(self):
+        t = vector_store.turkce_turler
+        self.assertEqual(t(["crime drama film", "live-action/animated film"]), ["Animasyon", "Dram", "Suç"])
+        self.assertEqual(t(["romantik komedi"]), ["Komedi", "Romantik"])
+        self.assertEqual(t(["polis oyunu", "thrash metal"]), ["Polisiye"])
+        izinli = {ad for ad, _ in turler.KURALLAR}
+        with gzip.open(vector_store.FILM_DOSYASI, "rt", encoding="utf-8") as d:
+            self.assertEqual({x for f in json.load(d) for x in f["tur"]} - izinli, set())
+
     def menu(self, anahtar):
         with mock.patch.object(vector_store, "initialize_vector_db", return_value="ready"):
             at = AppTest.from_file("app.py").run()
@@ -106,14 +118,14 @@ class Listeler(unittest.TestCase):
         filmler = {k: m for k, _, m in vector_store.film_kayitlari()}
         self.assertGreater(len(filmler), 15000)
         self.assertIn("Animasyon / Anime", filmler["Q174555"]["etiket"])  # Madagaskar
-        self.assertGreater(sum("Yerli" in m["etiket"] for m in filmler.values()), 900)
+        self.assertGreater(sum("Yerli" in m["etiket"] for m in filmler.values()), 4500)
 
     def test_icecekler_tam(self):
         self.assertEqual(len({i["id"] for i in ICECEKLER}), len(ICECEKLER))
         for i in ICECEKLER:
             self.assertTrue(i["hava"] and set(i["hava"]) <= {"soguk", "ilik", "sicak"}, i["ad"])
             self.assertIn(i["etiket"][0], ("Sıcak", "Soğuk"))
-            if i["id"].startswith("yore_"):
+            if i["id"].startswith(("yore_", "dunya_")):
                 self.assertTrue(i["kaynak"].startswith("https://"), i["ad"])
 
 

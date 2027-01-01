@@ -32,7 +32,7 @@ def main():
         kategori_secim = st.selectbox("🎬 Film Türü:", film_kategorileri, key="sb_film")
         
         icecek_kategorileri = [
-            "Karışık (Önerilen)", "Sıcak", "Soğuk", "Kahve", "Çay", "Meyveli", "Alkolsüz Kokteyl", "Yöresel"
+            "Karışık (Önerilen)", "Sıcak", "Soğuk", "Kahve", "Çay", "Meyveli", "Alkolsüz Kokteyl", "Yöresel", "Dünya"
         ]
         icecek_secim = st.selectbox("🥤 İçecek:", icecek_kategorileri, key="sb_icecek")
         
