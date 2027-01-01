@@ -11,6 +11,8 @@ ANAHTARLAR = {
     "WEATHER_API_KEY": ("WEATHER_API_KEY",),
     "PINECONE_API_KEY": ("PINECONE_API_KEY",),
 }
+# Hava durumu anahtarsız çalışır; bu yalnızca Open-Meteo yanıt vermezse kullanılır.
+ISTEGE_BAGLI = {"WEATHER_API_KEY"}
 
 
 def anahtar(ad):
@@ -22,4 +24,4 @@ def anahtar(ad):
 
 
 def eksik_anahtarlar():
-    return [ad for ad in ANAHTARLAR if not anahtar(ad)]
+    return [ad for ad in ANAHTARLAR if ad not in ISTEGE_BAGLI and not anahtar(ad)]

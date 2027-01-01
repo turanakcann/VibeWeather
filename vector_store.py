@@ -1,6 +1,8 @@
 import gzip
 import json
+import random
 import re
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -14,8 +16,10 @@ from turler import kucult, turkce_turler
 
 INDEX_NAME = "vibeweather-db"
 # Liste değişince sondaki sayıyı artır: yayındaki uygulama yeni listeyi o zaman yükler.
-ALANLAR = {"movies": "movies-3", "drinks": "drinks-3"}
+ALANLAR = {"movies": "movies-4", "drinks": "drinks-4"}
 FILM_DOSYASI = Path(__file__).parent / "veri" / "filmler.json.gz"
+OZET_DOSYASI = FILM_DOSYASI.with_name("ozetler.json.gz")
+ELLE_OZET = FILM_DOSYASI.with_name("elle_ozetler.json")
 PINECONE_API_KEY = anahtar("PINECONE_API_KEY")
 
 # --- EKSTRA MANUEL FİLM/DİZİ LİSTESİ (ÖZEL SEÇKİ) ---
@@ -77,30 +81,46 @@ def film_etiketleri(turler):
     return [ad for ad, (kok, _) in FILM_TURLERI.items() if re.search(kok, metin)]
 
 
-def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None, tum_turler="", yerli=False):
+def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None, tum_turler="", yerli=False, sayfa="", kadro=(), kart=None):
     """Aranacak metin, ekranda görünecek metin ve süzme bilgisi."""
     etiket = film_etiketleri(tum_turler or turler)
     ruh = " ".join(FILM_TURLERI[e][1] for e in etiket)
-    if yerli or re.search(r"türk|\byerli", kucult(f"{ozet} {baglam}")):
+    yerli = yerli or bool(re.search(r"\btürk|\byerli", kucult(baglam)))
+    if yerli:
         etiket.append("Yerli")
     bilgi = " • ".join(x for x in (tip, str(yil or ""), turler) if x)
-    kayit = {"text": f"**{ad}** ({bilgi})" + (f" — {ozet}" if ozet else ""), "type": "movie", "etiket": etiket}
+    kadro = ", ".join(kadro) if len(kadro) > 1 else ""  # tek ad çoğunlukla bir yan roldür
+    yazi = f"**{ad}** ({bilgi})" + (f" — {ozet}" if ozet else "") + (f" Oyuncular: {kadro}." if kadro else "")
+    kayit = {"text": yazi, "type": "movie", "etiket": etiket, "ad": ad, "tip": tip, "bilgi": bilgi, "ozet": ozet, "kadro": kadro, "sayfa": sayfa,
+             "yerli": yerli, "ozetli": bool(ozet), "kart": bool(ozet) if kart is None else kart}
     if sira is not None:
         kayit["sira"] = sira
     return kimlik, f"{ad} {tip} {turler} {ozet} {baglam} {ruh}", kayit
 
 
 def film_kayitlari():
-    """Özel seçki ve Wikidata listesi. İkisi de repodadır, ağ gerekmez."""
-    kayitlar = [film_kaydi(f"movie_manual_{i}", m["title"], m["type"], m["genre"], m["summary"], m["context"], sira=1000)
+    """Özel seçki, Wikidata listesi ve Vikipedi özetleri. Hepsi repodadır, ağ gerekmez."""
+    kayitlar = [film_kaydi(f"movie_manual_{i}", m["title"], m["type"], m["genre"].replace("/", ", "), m["summary"], m["context"], sira=1000)
                 for i, m in enumerate(MANUAL_MOVIES)]
     with gzip.open(FILM_DOSYASI, "rt", encoding="utf-8") as d:
-        for sira, f in enumerate(json.load(d)):
-            ek = ", ".join(f["ulke"])
-            if f["yonetmen"]:
-                ek += "; yönetmen: " + ", ".join(f["yonetmen"])
-            kayitlar.append(film_kaydi(f["id"], f["ad"], f["tip"], ", ".join(f["tur"][:4]), ek, yil=f["yil"], sira=sira,
-                                       tum_turler=", ".join(f["tur"]), yerli=f.get("yerli", False)))
+        filmler = json.load(d)
+    with gzip.open(OZET_DOSYASI, "rt", encoding="utf-8") as d:
+        vikipedi = json.load(d)
+    elle = json.loads(ELLE_OZET.read_text(encoding="utf-8"))
+    secki = {kucult(m["title"]) for m in MANUAL_MOVIES}
+    for sira, f in enumerate(filmler + vikipedi["yeni"]):
+        if f["id"] in vikipedi["atilan"] or (kucult(f["ad"]) in secki and f.get("yerli")):
+            continue
+        # Wikidata'da Türk kanalında yayımlanan yabancı çizgi diziler de yerli işaretli; ülkesi yazıyorsa ona bakılır.
+        # Listede en çok üç ülke var, üçü doluysa Türkiye sığmamış olabilir.
+        yerli = f.get("yerli", False) and (not f["ulke"] or "Türkiye" in f["ulke"] or len(f["ulke"]) > 2)
+        sayfa, ozet, kadro = vikipedi["ozet"].get(f["id"], ("", "", []))
+        ozet = ozet or elle.get(f["id"], "")
+        ek = ", ".join(f["ulke"])
+        if f["yonetmen"]:
+            ek += "; yönetmen: " + ", ".join(f["yonetmen"])
+        kayitlar.append(film_kaydi(f["id"], f["ad"], f["tip"], ", ".join(f["tur"][:3]), ozet, ek, yil=f["yil"], sira=sira,
+                                   tum_turler=", ".join(f["tur"]), yerli=yerli, sayfa=sayfa, kadro=kadro))
     return kayitlar
 
 
@@ -149,12 +169,12 @@ def initialize_vector_db():
     filmler = film_kayitlari()
     if sayi(ALANLAR["movies"]) < len(filmler):
         yukle(index, model, filmler, ALANLAR["movies"])
-        # Özetli Hugging Face verisi sonra gelir: önce yüklenseydi sayıyı doldurur,
+        # İngilizce özetli Hugging Face verisi sonra gelir: önce yüklenseydi sayıyı doldurur,
         # yarıda kesilen yükleme tamamlanmış görünürdü.
         try:
             yukle(index, model, [
                 film_kaydi(f"movie_hf_{i}", o.get("title") or "İsimsiz Film", "Dizi" if o.get("type") == "SHOW" else "Film",
-                           ", ".join(turkce_turler(re.findall(r"'([^']+)'", o.get("genre") or ""))), (o.get("summary") or "")[:200])
+                           ", ".join(turkce_turler(re.findall(r"'([^']+)'", o.get("genre") or ""))), (o.get("summary") or "")[:200], kart=False)
                 for i, o in enumerate(load_dataset("gamzeyy/film_data", split="train"))
             ], ALANLAR["movies"])
         except Exception as e:
@@ -176,6 +196,15 @@ HAVA_RUHU = (
     (r"güneş|açık", "neşeli renkli yaz macera eğlenceli"),
     (r"bulut|kapalı", "sakin düşündüren dram"),
 )
+
+
+def hava_ruhu(hava, derece):
+    """Soğuk ama açık gecede "yaz macerası" değil, içeride izlenecek sıcacık bir şey aranır."""
+    if derece is not None and derece <= 10 and re.search(r"güneş|açık", kucult(hava)):
+        return "kış soğuk battaniye sıcacık aile duygusal"
+    return " ".join(ruh for kok, ruh in HAVA_RUHU if re.search(kok, kucult(hava)))
+
+
 ISTEMIYOR = re.compile(r"olmas[ıi]n|istemiyor|sevm[ei]|hariç|değil|dışında")
 
 
@@ -209,6 +238,11 @@ def suzgecler(namespace, secim, derece, istek):
     return [{"$and": [*sartlar, hava]}, *sartlar] if sartlar else [hava]
 
 
+def birlestir(*sartlar):
+    sartlar = [s for s in sartlar if s]
+    return {"$and": sartlar} if len(sartlar) > 1 else sartlar[0] if sartlar else None
+
+
 def sec(eslesmeler, adet):
     """En yakın anlam ve kalan adayların en bilinenleri; yoksa hep az bilinen filmler çıkıyor."""
     yakin = eslesmeler[:1] if any("sira" in m.metadata for m in eslesmeler) else eslesmeler[:adet]
@@ -230,12 +264,15 @@ def search_by_weather(weather_desc, namespace, secim="", istek="", top_k=4):
     sorgu = weather_desc
     if namespace == "movies":
         # Tür seçiliyse onun sözcükleri yeter: yağmurun "gizemli"si romantik aramaya gerilim getiriyordu.
-        sorgu += " " + (FILM_TURLERI[secim][1] if secim in FILM_TURLERI else
-                        " ".join(ruh for kok, ruh in HAVA_RUHU if re.search(kok, kucult(weather_desc))))
+        sorgu += " " + (FILM_TURLERI[secim][1] if secim in FILM_TURLERI else hava_ruhu(weather_desc, derece))
     vektor = [float(x) for x in model.encode(sorgu)]
 
     secilen = []
-    for suzgec in suzgecler(namespace, secim, derece, istek):
+    sartlar = suzgecler(namespace, secim, derece, istek)
+    if namespace == "movies":
+        # Özeti olan yapım varken özetsizi önerilmez.
+        sartlar = [birlestir(s, {"ozetli": True}) for s in sartlar] + sartlar
+    for suzgec in sartlar:
         results = index.query(
             vector=vektor,
             top_k=100 if namespace == "movies" else top_k,
@@ -250,3 +287,59 @@ def search_by_weather(weather_desc, namespace, secim="", istek="", top_k=4):
             break
     items = [f"• {t}" for t in secilen[:top_k]]
     return "\n".join(items) if items else "Öneri bulunamadı"
+
+
+def karistir(liste, tur, gun=None):
+    """Her gün başka sırada, "Başka öner" her basışta sıradakinden başlar; liste bitmeden aynısı gelmez."""
+    liste = list(liste)
+    random.Random(str(gun or date.today())).shuffle(liste)
+    tur = tur % len(liste) if liste else 0
+    return liste[tur:] + liste[:tur]
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def film_kartlari(hava, derece, secim="", yalniz_yerli=False, tur=0):
+    """Bir Türk filmi, bir yabancı film, bir dizi. Hepsinin Türkçe özeti vardır."""
+    pc = get_pinecone_client()
+    if not pc:
+        return []
+    index, model = pc.Index(INDEX_NAME), load_embedding_model()
+    ruh = FILM_TURLERI[secim][1] if secim in FILM_TURLERI else hava_ruhu(hava, derece)
+    vektor = [float(x) for x in model.encode(f"{hava} {derece} derece {ruh}")]
+    turu = {"etiket": {"$in": [secim]}} if secim in FILM_TURLERI else None
+    kartlar = []
+    for tip, yerli in (("Film", True), ("Film", yalniz_yerli), ("Dizi", True if yalniz_yerli else None)):
+        sart = birlestir({"kart": True}, {"tip": tip}, turu, None if yerli is None else {"yerli": yerli})
+        bulunan = index.query(vector=vektor, top_k=100, include_metadata=True, namespace=ALANLAR["movies"], filter=sart).matches
+        bilinen = sorted((m.metadata for m in bulunan), key=lambda m: m.get("sira", 10 ** 6))
+        if not turu and not re.search(r"sis|fırtına", kucult(hava)):
+            # Tür seçmeyene korku, yalnızca havası varken önerilir.
+            bilinen = [m for m in bilinen if "Korku" not in m["etiket"]]
+        for m in karistir(bilinen[:24], tur):
+            if m["ad"] not in [k["ad"] for k in kartlar]:
+                kartlar.append(dict(m))
+                break
+    return kartlar
+
+
+def icecek_kartlari(derece, secim="", tur=0, adet=3):
+    """Havaya ve seçime uyan üç ayrı çeşit: kahve, çay, meyveli... Üçü de kahve olmasın."""
+    karisik = not secim or secim.startswith("Karışık")
+    secili = ICECEKLER if karisik else [i for i in ICECEKLER if secim in i["etiket"]]
+    uygun = [i for i in secili if hava_grubu(derece) in i["hava"]]
+    if karisik and derece <= 5:
+        uygun = [i for i in uygun if "Sıcak" in i["etiket"] or i["ad"] == "Boza"]
+    havuz = karistir(uygun if len(uygun) >= adet else secili, 0)
+    kalan = []
+    for _ in range(tur + 1):  # önceki turlarda çıkanlar, liste bitene kadar yeniden gelmez
+        kartlar, cesitler = [], set()
+        if len(kalan) < adet:
+            kalan = list(havuz)
+        for zorunlu in (True, False):
+            for i in list(kalan):
+                cesit = next((e for e in ("Kahve", "Çay", "Alkolsüz Kokteyl", "Meyveli", "Yöresel") if e in i["etiket"]), "")
+                if len(kartlar) < adet and not (zorunlu and cesit in cesitler):
+                    kartlar.append(i)
+                    kalan.remove(i)
+                    cesitler.add(cesit)
+    return kartlar

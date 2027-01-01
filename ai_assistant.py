@@ -32,8 +32,9 @@ def extract_city_request(user_input):
         print("Şehir algılama hatası:", e)
         return None
 
-def get_chat_response(messages_history, weather_info, movie_data, drink_data, user_preferences=""):
+def get_chat_response(messages_history, weather_info, movie_data, drink_data, user_preferences="", acilis=False):
     """
+    acilis: Öneri kartlarının altındaki ilk yorum. Kartlarda özet zaten vardır; burada neden uydukları söylenir.
     user_preferences: Kullanıcının selectbox'tan seçtiği kategori ve içecek türü.
     """
     
@@ -55,6 +56,7 @@ def get_chat_response(messages_history, weather_info, movie_data, drink_data, us
     ⚠️ KESİN KURALLAR (GUARDRAILS):
     1. SADECE Film/Dizi, İçecek ve Hava Durumu konuş. Başka konuları (siyaset, spor vb.) nazikçe reddet.
     2. Önerilerini VERİTABANI ÖNERİLERİ listesinden seç. Konusunu kesin bilmediğin yapımın konusunu uydurma; türünü ve yılını söylemen yeter.
+       Listede özeti olan her yapımı, özetini kendi cümlenle kısaca anlatarak öner; özeti atlama. Sonunu açık etme. İngilizce özeti Türkçeye çevir.
     3. İçecekler için sağlık faydası iddia etme.
     
     📝 CEVAP FORMATI VE STİLİ (ÖNEMLİ):
@@ -65,6 +67,13 @@ def get_chat_response(messages_history, weather_info, movie_data, drink_data, us
       - Daha sonra **İÇECEK** önerini TAMAMEN AYRI bir paragrafta anlat.
       - (Film ve İçeceği aynı paragrafın içine sıkıştırma).
     - Cevabı mutlaka bir soruyla bitir (Örn: "Nasıl, beğendin mi?").
+    """
+
+    if acilis:
+        system_message += """
+    BU MESAJ İÇİN: Kullanıcı yukarıdaki film ve içecekleri kartlarda görüyor. Hepsini yeniden sıralama.
+    Bu havaya en çok yakışan bir yapımı ve bir içeceği seç; her biri için neden uyduğunu anlatan iki cümlelik kişisel bir yorum yaz.
+    Toplam 90 kelimeyi geçme.
     """
 
     full_messages = [{"role": "system", "content": system_message}] + messages_history

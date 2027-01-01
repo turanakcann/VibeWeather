@@ -14,10 +14,10 @@
 "Bugün hava çok kasvetli, ne izlesem?" veya "Bu sıcakta ne içilir?" derdine son!
 
 VibeWeather:
-1.  **Konumunuzu Algılar:** GPS üzerinden veya manuel girdiğiniz İl/İlçe bilgisini (Örn: *Torbalı, İzmir*) alır.
-2.  **Hava Durumunu Analiz Eder:** WeatherAPI ile anlık sıcaklık ve hava koşullarını çeker.
+1.  **Konumunuzu Algılar:** Açılışta tarayıcıdan konum izni ister. İzin vermezseniz il veya ilçe yazmanız yeter (Örn: *Torbalı, İzmir*).
+2.  **Hava Durumunu Analiz Eder:** Open-Meteo ile güncel sıcaklığı, hissedileni, nemi, rüzgârı ve hava koşulunu çeker; anahtar gerekmez.
 3.  **Vektörel Arama Yapar (RAG):** Havanın "moduna" (Örn: Soğuk, Yağmurlu, Melankolik) en uygun filmleri ve içecekleri Pinecone vektör veritabanından anlamsal olarak arar.
-4.  **Kişiselleştirilmiş Öneri Sunar:** GPT-4o-mini, bulduğu verileri yorumlayarak size samimi bir dille nokta atışı öneriler yapar.
+4.  **Kişiselleştirilmiş Öneri Sunar:** Bir Türk filmi, bir yabancı film, bir dizi ve üç içecek, kısa özetleriyle kart olarak gelir. GPT-4o-mini neden uyduklarını yorumlar ve sohbette yeni öneriler yapar.
 
 ---
 
@@ -27,7 +27,8 @@ VibeWeather:
 * **🕵️‍♂️ Akıllı Dedektif (Agent):** Sohbet sırasında *"Peki Antalya'da durum ne?"* dediğinizde, yapay zeka bunu algılar ve arka planda konumu ve önerileri otomatik günceller.
 * **☁️ Bulut Tabanlı RAG:** Film ve içecek veritabanı Pinecone üzerinde tutulur (Serverless), bu sayede hızlı ve akıllı eşleşme sağlanır.
 * **🧠 Semantik Arama:** Sadece kelime eşleşmesi değil, anlam eşleşmesi yapar. *"İçimi ısıtacak bir şey"* dediğinizde kahve veya çay önerir.
-* **🎨 Modern Arayüz:** Streamlit ile geliştirilmiş, kullanıcı dostu ve şık tasarım.
+* **📝 Kısa Önyazılar:** 7 binden fazla film ve dizinin Türkçe özeti vardır; kartlardaki özetler listeden gelir, yapay zekâya bağlı değildir.
+* **🎨 Havaya Göre Sahne:** Yağmur, kar, sis, fırtına, güneş ve gece animasyonlu çizilir; ördek de havaya göre giyinir. Cihazda "hareketi azalt" açıksa animasyon durur.
 
 ---
 
@@ -37,8 +38,9 @@ VibeWeather:
 * **LLM (Yapay Zeka):** OpenAI GPT-4o-mini
 * **Vector Database:** [Pinecone](https://www.pinecone.io/)
 * **Embedding Model:** `paraphrase-multilingual-MiniLM-L12-v2` (Sentence Transformers)
-* **Weather Data:** [WeatherAPI](https://www.weatherapi.com/)
-* **Data Source:** [Wikidata](https://www.wikidata.org) (CC0, yaklaşık 23 bin film ve dizi, 5 bini Türk yapımı, `veri/filmler.json.gz`), [gamzeyy/film_data](https://huggingface.co/datasets/gamzeyy/film_data) (Hugging Face) ve kaynaklı Türkçe içecek listesi (`icecekler.py`)
+* **Weather Data:** [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); ticari olmayan kullanım için ücretsiz, günde 10.000 istekten az)
+* **Data Source:** [Wikidata](https://www.wikidata.org) (CC0, yaklaşık 23 bin film ve dizi, 5 bini Türk yapımı, `veri/filmler.json.gz`), [gamzeyy/film_data](https://huggingface.co/datasets/gamzeyy/film_data) (Hugging Face), içecek listesi (`icecekler.py`)
+* **Özetler:** [Türkçe Vikipedi](https://tr.wikipedia.org) yazarları, kısaltılarak, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.tr) (`veri/ozetler.json.gz` bu lisansla dağıtılır; her kartta maddeye bağlantı vardır). Maddesinde konusu yazmayan bilinen yapımların özeti `veri/elle_ozetler.json` içindedir
 
 ---
 
@@ -66,21 +68,21 @@ Python 3.11 veya üstü gerekir. Projeyi kendi bilgisayarınızda çalıştırma
     | Anahtar | Nereden alınır |
     |---|---|
     | `OPENAI_API_KEY` | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) (ücretli) |
-    | `WEATHER_API_KEY` | [weatherapi.com](https://www.weatherapi.com/) |
     | `PINECONE_API_KEY` | [app.pinecone.io](https://app.pinecone.io/) |
+    | `WEATHER_API_KEY` | İsteğe bağlı. Open-Meteo yanıt vermezse [weatherapi.com](https://www.weatherapi.com/) yedek olarak kullanılır |
 
 4.  **Uygulamayı Başlatın:**
     ```bash
     streamlit run app.py
     ```
-    İlk açılışta dil modeli iner ve film veritabanı Pinecone'a yüklenir; bu birkaç dakika sürebilir. Sonraki açılışlarda beklenmez. Film listesi Wikidata'dan gelir, ek anahtar istemez; yenilemek için `python veri/film_cek.py` çalıştırıp `vector_store.py` içindeki `ALANLAR` sayısını artırın.
+    İlk açılışta dil modeli iner ve film veritabanı Pinecone'a yüklenir; bu birkaç dakika sürebilir. Sonraki açılışlarda beklenmez. Film listesi Wikidata'dan gelir, ek anahtar istemez; yenilemek için sırayla `python veri/film_cek.py` ve `python veri/ozet_cek.py` çalıştırıp `vector_store.py` içindeki `ALANLAR` sayısını artırın.
 
 5.  **Testler (isteğe bağlı, anahtar gerekmez):**
     ```bash
     python -m unittest
     ```
 
-**Streamlit Cloud'da yayınlamak için** aynı üç anahtarı uygulamanın **Settings > Secrets** bölümüne ekleyin.
+**Streamlit Cloud'da yayınlamak için** aynı anahtarları uygulamanın **Settings > Secrets** bölümüne ekleyin.
 
 ---
 
