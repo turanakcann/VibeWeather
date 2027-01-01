@@ -1,15 +1,26 @@
+import gzip
+import json
+import random
+import re
+from datetime import date
+from pathlib import Path
+
 import streamlit as st
-import os
 import time
 from sentence_transformers import SentenceTransformer
 from datasets import load_dataset
 from pinecone import Pinecone, ServerlessSpec
-from dotenv import load_dotenv
-
-load_dotenv()
+from ayarlar import anahtar
+from icecekler import ICECEKLER
+from turler import kucult, turkce_turler
 
 INDEX_NAME = "vibeweather-db"
-PINECONE_API_KEY = os.getenv('PINECONE_API_KEY')
+# Liste değişince sondaki sayıyı artır: yayındaki uygulama yeni listeyi o zaman yükler.
+ALANLAR = {"movies": "movies-4", "drinks": "drinks-4"}
+FILM_DOSYASI = Path(__file__).parent / "veri" / "filmler.json.gz"
+OZET_DOSYASI = FILM_DOSYASI.with_name("ozetler.json.gz")
+ELLE_OZET = FILM_DOSYASI.with_name("elle_ozetler.json")
+PINECONE_API_KEY = anahtar("PINECONE_API_KEY")
 
 # --- EKSTRA MANUEL FİLM/DİZİ LİSTESİ (ÖZEL SEÇKİ) ---
 MANUAL_MOVIES = [
@@ -50,39 +61,74 @@ MANUAL_MOVIES = [
     {"title": "Everything Everywhere All At Once", "type": "Film", "genre": "Bilim Kurgu/Aksiyon", "summary": "Sıradan bir kadının, dünyayı kurtarmak için çoklu evrenlerdeki diğer versiyonlarıyla bağlantı kurması.", "context": "kaos aksiyon eğlenceli duygusal aile"}
 ]
 
-# İÇECEK LİSTESİ (AYNEN KORUNDU)
-DRINK_DATASET = [
-    {"id": "hot_001", "category": "Sıcak", "name": "Türk Kahvesi", "description": "Klasik Türk kahvesi, köpüklü ve telveli.", "context": "soğuk kış geleneksel kahve odaklanma"},
-    {"id": "hot_002", "category": "Sıcak", "name": "Sıcak Çikolata", "description": "Koyu çikolata ve süt karışımı, üstü kremalı.", "context": "karlı kış tatlı kriz cozy"},
-    {"id": "hot_003", "category": "Sıcak", "name": "Sahlep", "description": "Süt, sahlep tozu ve tarçın.", "context": "kış karlı tatlı geleneksel cozy"},
-    {"id": "hot_004", "category": "Sıcak", "name": "Menengiç Kahvesi", "description": "Yabani fıstık macunu ve süt.", "context": "kafeinsiz akşam yumuşak geleneksel kış"},
-    {"id": "hot_005", "category": "Sıcak", "name": "Adaçayı", "description": "Rahatlatıcı adaçayı, boğaz için ideal.", "context": "hasta kış bitki çay kafeinsiz"},
-    {"id": "hot_006", "category": "Sıcak", "name": "Chai Latte", "description": "Baharatlı çay latte, tarçın ve zencefil.", "context": "sonbahar baharatlı rüzgarlı kış"},
-    {"id": "hot_007", "category": "Sıcak", "name": "Pumpkin Spice Latte", "description": "Balkabağı, tarçın, espresso ve süt.", "context": "sonbahar yağmurlu baharatlı kış"},
-    {"id": "hot_008", "category": "Sıcak", "name": "White Chocolate Mocha", "description": "Beyaz çikolata, espresso ve süt.", "context": "soğuk karlı tatlı kriz yağmurlu kış"},
-    {"id": "hot_009", "category": "Sıcak", "name": "Cortado", "description": "Eşit espresso ve sıcak süt.", "context": "sabah ayılmak sert kahve odaklanma"},
-    {"id": "hot_010", "category": "Sıcak", "name": "Filtre Kahve (V60)", "description": "Özel demleme ile berrak kahve.", "context": "nitelikli kahve gurme sabah"},
-    {"id": "hot_011", "category": "Sıcak", "name": "Golden Milk", "description": "Zerdeçal, süt, bal ve baharat.", "context": "kış bağışıklık sağlıklı baharat"},
-    {"id": "hot_012", "category": "Sıcak", "name": "Bitki Çayı Karışımı", "description": "Ihlamur, zencefil, limon.", "context": "hasta kış bağışıklık kafeinsiz"},
-    {"id": "hot_013", "category": "Sıcak", "name": "Matcha Latte", "description": "Matcha tozu ve süt.", "context": "sağlıklı yeşil çay enerjik sabah"},
-    {"id": "hot_014", "category": "Sıcak", "name": "Hot Toddy", "description": "Viski, bal, limon ve sıcak su.", "context": "gece kış alkollü rahatlatıcı"},
-    {"id": "hot_015", "category": "Sıcak", "name": "Espresso", "description": "Yoğun espresso shot.", "context": "sabah enerjik sert kahve"},
-    {"id": "cold_001", "category": "Soğuk", "name": "Limonata", "description": "Taze limon suyu ve şeker.", "context": "yaz sıcak ferah limonlu"},
-    {"id": "cold_002", "category": "Soğuk", "name": "Ice Tea", "description": "Buzlu siyah çay, limonlu.", "context": "yaz güneşli serin çay"},
-    {"id": "cold_003", "category": "Soğuk", "name": "Ayran", "description": "Soğuk ayran, tuzlu ve ferah.", "context": "yaz geleneksel serin tuzlu"},
-    {"id": "cold_004", "category": "Soğuk", "name": "Cold Brew", "description": "Soğuk demleme kahve.", "context": "yaz enerjik kahve serin"},
-    {"id": "cold_005", "category": "Soğuk", "name": "Frappe", "description": "Buzlu kahve frappe.", "context": "sıcak tatlı buzlu kahve"},
-    {"id": "cold_006", "category": "Soğuk", "name": "Smoothie", "description": "Meyve ve yoğurt karışımı.", "context": "sıcak plaj meyveli sağlıklı"},
-    {"id": "cold_007", "category": "Soğuk", "name": "Iced Latte", "description": "Buzlu sütlü kahve.", "context": "sıcak sütlü kahve"},
-    {"id": "cold_008", "category": "Soğuk", "name": "Iced Americano", "description": "Buzlu sade espresso.", "context": "sıcak yaz güneşli sade ayılmak"},
-    {"id": "cold_009", "category": "Soğuk", "name": "Cool Lime", "description": "Lime, nane ve şeker.", "context": "çok sıcak bunaltıcı yaz ferah"},
-    {"id": "cold_010", "category": "Soğuk", "name": "Milkshake", "description": "Süt, dondurma ve meyve.", "context": "yaz tatlı dondurucu meyveli"},
-    {"id": "cold_011", "category": "Soğuk", "name": "Dalgona Kahve", "description": "Çırpılmış kahve köpüğü ve soğuk süt.", "context": "trend tatlı sütlü soğuk"},
-    {"id": "cold_012", "category": "Soğuk", "name": "Bumble Coffee (Portakallı)", "description": "Portakal suyu üzerine espresso.", "context": "yaz sabah enerji farklı modern"},
-    {"id": "cold_013", "category": "Soğuk", "name": "Mojito (Alkolsüz)", "description": "Nane, lime, soda.", "context": "sıcak yaz ferah alkolsüz"},
-    {"id": "cold_014", "category": "Soğuk", "name": "Cold Press Juice", "description": "Soğuk sıkım meyve suyu.", "context": "yaz sağlıklı detoks"},
-    {"id": "cold_015", "category": "Soğuk", "name": "Kombucha", "description": "Fermente çay içeceği.", "context": "sağlıklı probiyotik ferah"}
-]
+# Yan menüdeki film türü -> Wikidata ve Hugging Face tür adlarında aranan kökler, aramaya eklenen ruh hâli
+FILM_TURLERI = {
+    "Aksiyon / Macera": (r"aksiyon|macera|action|adventure|savaş|dövüş|martial", "hareketli heyecanlı tempolu"),
+    "Bilim Kurgu / Fantastik": (r"bilim ?-?kurgu|fantas|science fiction|scifi|distopya|dystop|süper kahraman|superhero", "hayal gücü uzay büyülü başka dünya"),
+    "Komedi": (r"komedi|comedy|sitcom|parodi|hiciv", "eğlenceli neşeli gülmek iyi hissettiren"),
+    "Dram": (r"dram", "duygusal derin gerçekçi"),
+    "Gerilim / Gizem": (r"gerilim|gizem|thriller|mystery", "merak karanlık gizemli yağmurlu"),
+    "Korku": (r"korku|horror|slasher", "karanlık gece ürkütücü sisli"),
+    "Romantik": (r"romantik|romantizm|romance|romantic|aşk", "aşk sıcacık duygusal çift"),
+    "Suç / Polisiye": (r"suç|polisiye|crime|dedektif|detective|gangster|mafya|kara film|noir", "dedektif suç karanlık şehir yağmurlu"),
+    "Animasyon / Anime": (r"animasyon|animated|animation|anime|manga|çizgi", "renkli aile sevimli masalsı"),
+    "Belgesel / Biyografi": (r"belgesel|documenta|biyografi|biograph", "gerçek hayat öğretici ilham"),
+}
+
+
+def film_etiketleri(turler):
+    metin = kucult(turler)
+    return [ad for ad, (kok, _) in FILM_TURLERI.items() if re.search(kok, metin)]
+
+
+def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None, tum_turler="", yerli=False, sayfa="", kadro=(), kart=None):
+    """Aranacak metin, ekranda görünecek metin ve süzme bilgisi."""
+    etiket = film_etiketleri(tum_turler or turler)
+    ruh = " ".join(FILM_TURLERI[e][1] for e in etiket)
+    yerli = yerli or bool(re.search(r"\btürk|\byerli", kucult(baglam)))
+    if yerli:
+        etiket.append("Yerli")
+    bilgi = " • ".join(x for x in (tip, str(yil or ""), turler) if x)
+    kadro = ", ".join(kadro) if len(kadro) > 1 else ""  # tek ad çoğunlukla bir yan roldür
+    yazi = f"**{ad}** ({bilgi})" + (f" — {ozet}" if ozet else "") + (f" Oyuncular: {kadro}." if kadro else "")
+    kayit = {"text": yazi, "type": "movie", "etiket": etiket, "ad": ad, "tip": tip, "bilgi": bilgi, "ozet": ozet, "kadro": kadro, "sayfa": sayfa,
+             "yerli": yerli, "ozetli": bool(ozet), "kart": bool(ozet) if kart is None else kart}
+    if sira is not None:
+        kayit["sira"] = sira
+    return kimlik, f"{ad} {tip} {turler} {ozet} {baglam} {ruh}", kayit
+
+
+def film_kayitlari():
+    """Özel seçki, Wikidata listesi ve Vikipedi özetleri. Hepsi repodadır, ağ gerekmez."""
+    kayitlar = [film_kaydi(f"movie_manual_{i}", m["title"], m["type"], m["genre"].replace("/", ", "), m["summary"], m["context"], sira=1000)
+                for i, m in enumerate(MANUAL_MOVIES)]
+    with gzip.open(FILM_DOSYASI, "rt", encoding="utf-8") as d:
+        filmler = json.load(d)
+    with gzip.open(OZET_DOSYASI, "rt", encoding="utf-8") as d:
+        vikipedi = json.load(d)
+    elle = json.loads(ELLE_OZET.read_text(encoding="utf-8"))
+    secki = {kucult(m["title"]) for m in MANUAL_MOVIES}
+    for sira, f in enumerate(filmler + vikipedi["yeni"]):
+        if f["id"] in vikipedi["atilan"] or (kucult(f["ad"]) in secki and f.get("yerli")):
+            continue
+        # Wikidata'da Türk kanalında yayımlanan yabancı çizgi diziler de yerli işaretli; ülkesi yazıyorsa ona bakılır.
+        # Listede en çok üç ülke var, üçü doluysa Türkiye sığmamış olabilir.
+        yerli = f.get("yerli", False) and (not f["ulke"] or "Türkiye" in f["ulke"] or len(f["ulke"]) > 2)
+        sayfa, ozet, kadro = vikipedi["ozet"].get(f["id"], ("", "", []))
+        ozet = ozet or elle.get(f["id"], "")
+        ek = ", ".join(f["ulke"])
+        if f["yonetmen"]:
+            ek += "; yönetmen: " + ", ".join(f["yonetmen"])
+        kayitlar.append(film_kaydi(f["id"], f["ad"], f["tip"], ", ".join(f["tur"][:3]), ozet, ek, yil=f["yil"], sira=sira,
+                                   tum_turler=", ".join(f["tur"]), yerli=yerli, sayfa=sayfa, kadro=kadro))
+    return kayitlar
+
+
+def icecek_kayitlari():
+    return [(i["id"], f"{i['ad']} {' '.join(i['etiket'])} {i['aciklama']} {i['baglam']}",
+             {"text": f"**{i['ad']}** ({', '.join(i['etiket'])}): {i['aciklama']} {i.get('hazirlik', '')}".strip(), "type": "drink",
+              "etiket": i["etiket"], "hava": i["hava"]}) for i in ICECEKLER]
+
 
 @st.cache_resource
 def load_embedding_model():
@@ -92,6 +138,14 @@ def get_pinecone_client():
     if not PINECONE_API_KEY:
         return None
     return Pinecone(api_key=PINECONE_API_KEY)
+
+def yukle(index, model, kayitlar, namespace):
+    for i in range(0, len(kayitlar), 200):
+        parca = kayitlar[i:i + 200]
+        vektorler = model.encode([metin for _, metin, _ in parca], batch_size=64)
+        index.upsert([{"id": k, "values": [float(x) for x in v], "metadata": m}
+                      for (k, _, m), v in zip(parca, vektorler)], namespace=namespace)
+
 
 def initialize_vector_db():
     pc = get_pinecone_client()
@@ -107,97 +161,185 @@ def initialize_vector_db():
         time.sleep(15)
 
     index = pc.Index(INDEX_NAME)
+    alanlar = index.describe_index_stats().namespaces
 
-    # 1. FİLMLERİ YÜKLE (Hugging Face + Manuel Liste)
-    # Sadece veritabanı boşsa veya eksikse yükler.
-    # Ancak manuel listeyi eklemek için ufak bir kontrol ekleyelim.
-    stats = index.describe_index_stats()
-    
-    # Eğer namespace hiç yoksa veya çok az veri varsa yükle
-    if 'movies' not in stats.namespaces or stats.namespaces.get('movies', {}).get('vector_count', 0) < 50:
+    def sayi(ad):
+        return alanlar[ad].vector_count if ad in alanlar else 0
+
+    filmler = film_kayitlari()
+    if sayi(ALANLAR["movies"]) < len(filmler):
+        yukle(index, model, filmler, ALANLAR["movies"])
+        # İngilizce özetli Hugging Face verisi sonra gelir: önce yüklenseydi sayıyı doldurur,
+        # yarıda kesilen yükleme tamamlanmış görünürdü.
         try:
-            # A. Önce Hugging Face Verisi
-            dataset = load_dataset("gamzeyy/film_data", split="train")
-            vectors = []
-            
-            # Hugging Face verilerini ekle
-            for i, item in enumerate(dataset):
-                title   = item.get('title', 'İsimsiz Film')
-                mtype   = item.get('type', 'Film')
-                summary = item.get('summary', '') or ''
-                genre   = item.get('genre', 'Bilinmeyen Tür')
-                search_text = f"{title} {mtype} {genre} {summary}"
-                display_text = f"**{title}** ({mtype} • {genre}) — {summary[:200]}{'...' if len(summary)>200 else ''}"
-
-                vectors.append({
-                    "id": f"movie_hf_{i}",
-                    "values": model.encode(search_text).tolist(),
-                    "metadata": {"text": display_text, "type": "movie"}
-                })
-                if len(vectors) >= 100:
-                    index.upsert(vectors, namespace="movies")
-                    vectors = []
-            
-            # B. Şimdi Bizim Manuel Listeyi Ekle (Vibe İçin Kritik!)
-            for i, item in enumerate(MANUAL_MOVIES):
-                search_text = f"{item['title']} {item['type']} {item['genre']} {item['summary']} {item['context']}"
-                display_text = f"**{item['title']}** ({item['type']} • {item['genre']}) — {item['summary']}"
-                
-                vectors.append({
-                    "id": f"movie_manual_{i}", # Özel ID
-                    "values": model.encode(search_text).tolist(),
-                    "metadata": {"text": display_text, "type": "movie"}
-                })
-            
-            # Kalanları gönder
-            if vectors:
-                index.upsert(vectors, namespace="movies")
-                
+            yukle(index, model, [
+                film_kaydi(f"movie_hf_{i}", o.get("title") or "İsimsiz Film", "Dizi" if o.get("type") == "SHOW" else "Film",
+                           ", ".join(turkce_turler(re.findall(r"'([^']+)'", o.get("genre") or ""))), (o.get("summary") or "")[:200], kart=False)
+                for i, o in enumerate(load_dataset("gamzeyy/film_data", split="train"))
+            ], ALANLAR["movies"])
         except Exception as e:
-            print("Film yükleme hatası:", e)
+            print("Hugging Face film yükleme hatası:", e)
 
-    # 2. İÇECEKLERİ YÜKLE
-    if 'drinks' not in stats.namespaces or stats.namespaces.get('drinks', {}).get('vector_count', 0) == 0:
-        try:
-            vectors = []
-            for item in DRINK_DATASET:
-                search_text = f"{item['context']} {item['description']} {item['name']} {item['category']}"
-                display = f"**{item['name']}** ({item['category']}): {item['description']}"
-                vectors.append({
-                    "id": item["id"],
-                    "values": model.encode(search_text).tolist(),
-                    "metadata": {"text": display, "type": "drink"}
-                })
-            index.upsert(vectors, namespace="drinks")
-        except Exception as e:
-            print("İçecek yükleme hatası:", e)
+    icecekler = icecek_kayitlari()
+    if sayi(ALANLAR["drinks"]) < len(icecekler):
+        yukle(index, model, icecekler, ALANLAR["drinks"])
 
     return "ready"
 
+
+# Havanın film aramasına eklenen karşılığı; yoksa yalnızca adında hava geçen filmler bulunuyor
+HAVA_RUHU = (
+    (r"yağmur|sağanak|çise", "yağmurlu akşam battaniye duygusal gizemli sıcacık"),
+    (r"kar\b|karlı|tipi", "kış kar masalsı aile sıcacık"),
+    (r"fırtına|gök gürültü", "karanlık gerilimli heyecanlı"),
+    (r"sis|pus", "gizemli karanlık merak"),
+    (r"güneş|açık", "neşeli renkli yaz macera eğlenceli"),
+    (r"bulut|kapalı", "sakin düşündüren dram"),
+)
+
+
+def hava_ruhu(hava, derece):
+    """Soğuk ama açık gecede "yaz macerası" değil, içeride izlenecek sıcacık bir şey aranır."""
+    if derece is not None and derece <= 10 and re.search(r"güneş|açık", kucult(hava)):
+        return "kış soğuk battaniye sıcacık aile duygusal"
+    return " ".join(ruh for kok, ruh in HAVA_RUHU if re.search(kok, kucult(hava)))
+
+
+ISTEMIYOR = re.compile(r"olmas[ıi]n|istemiyor|sevm[ei]|hariç|değil|dışında")
+
+
+def hava_grubu(derece):
+    return "soguk" if derece <= 15 else "sicak" if derece >= 25 else "ilik"
+
+
+def suzgecler(namespace, secim, derece, istek):
+    """Önce en dar süzgeç; yeterli sonuç çıkmazsa sıradaki denenir. Sohbetteki istek menüden önce gelir."""
+    istek = kucult(istek)
+    olumlu = not ISTEMIYOR.search(istek)
+    menu = [secim] if secim and not secim.startswith("Karışık") else []
+
+    if namespace == "movies":
+        turler = (film_etiketleri(istek) if olumlu else []) or menu
+        sartlar = [{"etiket": {"$in": turler}}] if turler else []
+        if olumlu and re.search(r"\btürk|\byerli", istek):
+            yerli = {"etiket": {"$in": ["Yerli"]}}
+            return [{"$and": [yerli, *sartlar]}, yerli] if sartlar else [yerli]
+        return sartlar or [None]
+
+    if olumlu:
+        # "Hava çok soğuk" içecek isteği değildir; sözcüğün ardından içecek gelmeli.
+        for kok, ad in ((r"s[ıi]cak", "Sıcak"), (r"so[ğg]uk|buzlu|serin", "Soğuk")):
+            if re.search(rf"({kok})\w* (bir |bi )?(şey|içecek|içece[ğg]|kahve|çay|iç)", istek):
+                menu = [ad]
+    sartlar = [{"etiket": {"$in": menu}}] if menu else []
+    if derece is None or menu in (["Sıcak"], ["Soğuk"]):
+        return sartlar or [None]
+    hava = {"hava": {"$in": [hava_grubu(derece)]}}
+    return [{"$and": [*sartlar, hava]}, *sartlar] if sartlar else [hava]
+
+
+def birlestir(*sartlar):
+    sartlar = [s for s in sartlar if s]
+    return {"$and": sartlar} if len(sartlar) > 1 else sartlar[0] if sartlar else None
+
+
+def sec(eslesmeler, adet):
+    """En yakın anlam ve kalan adayların en bilinenleri; yoksa hep az bilinen filmler çıkıyor."""
+    yakin = eslesmeler[:1] if any("sira" in m.metadata for m in eslesmeler) else eslesmeler[:adet]
+    kalan = sorted(eslesmeler[len(yakin):], key=lambda m: m.metadata.get("sira", 10 ** 6))
+    return yakin + kalan[:adet - len(yakin)]
+
+
 @st.cache_data(ttl=3600)
-def search_by_weather(weather_desc, namespace, top_k=4):
+def search_by_weather(weather_desc, namespace, secim="", istek="", top_k=4):
     pc = get_pinecone_client()
     if not pc:
         return "Bağlantı hatası"
     index = pc.Index(INDEX_NAME)
     model = load_embedding_model()
 
-    try:
-        temp = float(weather_desc.split()[-2])
-    except:
-        temp = 20
+    bulunan = re.search(r"(-?\d+(?:\.\d+)?) derece", weather_desc)
+    derece = float(bulunan.group(1)) if bulunan else None
 
-    if namespace == "drinks":
-        if temp <= 15:
-            weather_desc = f"sıcak içecek kahve çay latte menengiç sahlep {weather_desc}"
-        elif temp >= 25:
-            weather_desc = f"soğuk içecek buzlu ferah frozen limonata ayran {weather_desc}"
+    sorgu = weather_desc
+    if namespace == "movies":
+        # Tür seçiliyse onun sözcükleri yeter: yağmurun "gizemli"si romantik aramaya gerilim getiriyordu.
+        sorgu += " " + (FILM_TURLERI[secim][1] if secim in FILM_TURLERI else hava_ruhu(weather_desc, derece))
+    vektor = [float(x) for x in model.encode(sorgu)]
 
-    results = index.query(
-        vector=model.encode(weather_desc).tolist(),
-        top_k=top_k,
-        include_metadata=True,
-        namespace=namespace
-    )
-    items = [f"• {m.metadata['text']}" for m in results.matches]
+    secilen = []
+    sartlar = suzgecler(namespace, secim, derece, istek)
+    if namespace == "movies":
+        # Özeti olan yapım varken özetsizi önerilmez.
+        sartlar = [birlestir(s, {"ozetli": True}) for s in sartlar] + sartlar
+    for suzgec in sartlar:
+        results = index.query(
+            vector=vektor,
+            top_k=100 if namespace == "movies" else top_k,
+            include_metadata=True,
+            namespace=ALANLAR[namespace],
+            filter=suzgec
+        )
+        for m in sec(list(results.matches), top_k):
+            if m.metadata["text"] not in secilen:
+                secilen.append(m.metadata["text"])
+        if len(secilen) >= 2:
+            break
+    items = [f"• {t}" for t in secilen[:top_k]]
     return "\n".join(items) if items else "Öneri bulunamadı"
+
+
+def karistir(liste, tur, gun=None):
+    """Her gün başka sırada, "Başka öner" her basışta sıradakinden başlar; liste bitmeden aynısı gelmez."""
+    liste = list(liste)
+    random.Random(str(gun or date.today())).shuffle(liste)
+    tur = tur % len(liste) if liste else 0
+    return liste[tur:] + liste[:tur]
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def film_kartlari(hava, derece, secim="", yalniz_yerli=False, tur=0):
+    """Bir Türk filmi, bir yabancı film, bir dizi. Hepsinin Türkçe özeti vardır."""
+    pc = get_pinecone_client()
+    if not pc:
+        return []
+    index, model = pc.Index(INDEX_NAME), load_embedding_model()
+    ruh = FILM_TURLERI[secim][1] if secim in FILM_TURLERI else hava_ruhu(hava, derece)
+    vektor = [float(x) for x in model.encode(f"{hava} {derece} derece {ruh}")]
+    turu = {"etiket": {"$in": [secim]}} if secim in FILM_TURLERI else None
+    kartlar = []
+    for tip, yerli in (("Film", True), ("Film", yalniz_yerli), ("Dizi", True if yalniz_yerli else None)):
+        sart = birlestir({"kart": True}, {"tip": tip}, turu, None if yerli is None else {"yerli": yerli})
+        bulunan = index.query(vector=vektor, top_k=100, include_metadata=True, namespace=ALANLAR["movies"], filter=sart).matches
+        bilinen = sorted((m.metadata for m in bulunan), key=lambda m: m.get("sira", 10 ** 6))
+        if not turu and not re.search(r"sis|fırtına", kucult(hava)):
+            # Tür seçmeyene korku, yalnızca havası varken önerilir.
+            bilinen = [m for m in bilinen if "Korku" not in m["etiket"]]
+        for m in karistir(bilinen[:24], tur):
+            if m["ad"] not in [k["ad"] for k in kartlar]:
+                kartlar.append(dict(m))
+                break
+    return kartlar
+
+
+def icecek_kartlari(derece, secim="", tur=0, adet=3):
+    """Havaya ve seçime uyan üç ayrı çeşit: kahve, çay, meyveli... Üçü de kahve olmasın."""
+    karisik = not secim or secim.startswith("Karışık")
+    secili = ICECEKLER if karisik else [i for i in ICECEKLER if secim in i["etiket"]]
+    uygun = [i for i in secili if hava_grubu(derece) in i["hava"]]
+    if karisik and derece <= 5:
+        uygun = [i for i in uygun if "Sıcak" in i["etiket"] or i["ad"] == "Boza"]
+    havuz = karistir(uygun if len(uygun) >= adet else secili, 0)
+    kalan = []
+    for _ in range(tur + 1):  # önceki turlarda çıkanlar, liste bitene kadar yeniden gelmez
+        kartlar, cesitler = [], set()
+        if len(kalan) < adet:
+            kalan = list(havuz)
+        for zorunlu in (True, False):
+            for i in list(kalan):
+                cesit = next((e for e in ("Kahve", "Çay", "Alkolsüz Kokteyl", "Meyveli", "Yöresel") if e in i["etiket"]), "")
+                if len(kartlar) < adet and not (zorunlu and cesit in cesitler):
+                    kartlar.append(i)
+                    kalan.remove(i)
+                    cesitler.add(cesit)
+    return kartlar

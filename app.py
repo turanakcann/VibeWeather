@@ -1,201 +1,160 @@
 # app.py
 
 import streamlit as st
-import sqlite3
-import time
-import web_connection
-import weather_set
+
 import ai_assistant
+import gorunum
 import vector_store
+import weather_set
+import web_connection
+from ayarlar import eksik_anahtarlar
 
-def main():
-    # --- SAYFA AYARLARI ---
-    st.set_page_config(page_title="VibeWeather", page_icon="🦆", layout="centered")
+FILM_TURLERI = ["Karışık (Önerilen)", *vector_store.FILM_TURLERI]
+ICECEKLER = ["Karışık (Önerilen)", "Sıcak", "Soğuk", "Kahve", "Çay", "Meyveli", "Alkolsüz Kokteyl", "Yöresel"]
 
-    # --- SIDEBAR (FİLTRELER & GEÇMİŞ) ---
+
+def yan_menu():
     with st.sidebar:
         st.header("⚙️ Tercihler")
-        
-        # 1. FİLTRELER (Burada olunca SABİT kalırlar)
-        film_kategorileri = [
-            "Karışık (Önerilen)", "Aksiyon / Macera", "Bilim Kurgu / Fantastik", 
-            "Komedi", "Dram", "Gerilim / Gizem", "Korku", "Romantik", 
-            "Suç / Polisiye", "Animasyon / Anime", "Belgesel / Biyografi"
-        ]
-        kategori_secim = st.selectbox("🎬 Film Türü:", film_kategorileri, key="sb_film")
-        
-        icecek_kategorileri = [
-            "Karışık (Önerilen)", "Sıcak", "Soğuk", "Kahve", "Çay", "Meyveli", "Alkolsüz Kokteyl"
-        ]
-        icecek_secim = st.selectbox("🥤 İçecek:", icecek_kategorileri, key="sb_icecek")
-        
-        st.markdown("---")
-        
-        # 2. GEÇMİŞ SOHBETLER
-        st.header("🗂️ Geçmiş")
-        try:
-            conn = sqlite3.connect('vibeweather_chat.db')
-            c = conn.cursor()
-            c.execute('CREATE TABLE IF NOT EXISTS chats (id INTEGER PRIMARY KEY, request TEXT, response TEXT)')
-            c.execute("SELECT id, request, response FROM chats ORDER BY id DESC LIMIT 10")
-            rows = c.fetchall()
-            conn.close()
-            
-            if rows:
-                for chat_id, req, res in rows:
-                    btn_label = req[:22] + "..." if len(req) > 22 else req
-                    if st.button(f"💬 {btn_label}", key=f"hist_{chat_id}", use_container_width=True):
-                        st.session_state.messages = [
-                            {"role": "user", "content": req},
-                            {"role": "assistant", "content": res}
-                        ]
-                        st.rerun()
-            else:
-                st.caption("Henüz geçmiş yok.")
-        except:
-            st.error("Geçmiş yüklenemedi.")
+        film = st.selectbox("🎬 Film ve dizi türü", FILM_TURLERI, key="sb_film")
+        yerli = st.toggle("🇹🇷 Yalnızca Türk yapımları", key="sb_yerli")
+        icecek = st.selectbox("🥤 İçecek", ICECEKLER, key="sb_icecek")
 
         st.markdown("---")
-        if st.button("🗑️ Temizle", use_container_width=True):
+        st.header("🗂️ Geçmiş")
+        # Yalnızca bu ziyaretçinin oturumunda durur; ortak dosyada tutulsa herkes ötekilerin sohbetini görürdü.
+        gecmis = st.session_state.setdefault("gecmis", [])
+        for i, (req, res) in reversed(list(enumerate(gecmis))[-10:]):
+            btn_label = req[:22] + "..." if len(req) > 22 else req
+            if st.button(f"💬 {btn_label}", key=f"hist_{i}", use_container_width=True):
+                st.session_state.messages = [{"role": "user", "content": req}, {"role": "assistant", "content": res}]
+                st.rerun()
+        if not gecmis:
+            st.caption("Henüz geçmiş yok.")
+        elif st.button("🗑️ Sohbeti temizle", use_container_width=True):
             st.session_state.messages = []
+            st.session_state.gecmis = []
             st.rerun()
 
-    # --- BAŞLANGIÇ ---
-    if "db_ready" not in st.session_state:
-        with st.spinner("Sistem hazırlanıyor..."):
-            if vector_store.initialize_vector_db() is None:
-                st.error("Veritabanı hatası!")
-                st.stop()
-            st.session_state.db_ready = True
+        st.markdown("---")
+        st.caption("Hava: [Open-Meteo](https://open-meteo.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). "
+                   "Film ve diziler: [Wikidata](https://www.wikidata.org) (CC0). Özetler: [Vikipedi](https://tr.wikipedia.org) yazarları, kısaltılarak "
+                   "([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.tr)).")
+    return film, yerli, icecek
 
-    if "last_top_location" not in st.session_state: st.session_state.last_top_location = None
-    if "weather_cache" not in st.session_state: st.session_state.weather_cache = None
-    if "messages" not in st.session_state: st.session_state.messages = []
 
-    # CSS (TURUNCU KART TASARIMI)
-    st.markdown("""
-    <style>
-    .weather-card {
-        background: linear-gradient(135deg, #FF512F, #DD2476); /* Turuncu-Pembe Gradient */
-        border-radius: 20px;
-        padding: 30px;
-        text-align: center;
-        border: none;
-        box-shadow: 0 10px 30px rgba(221, 36, 118, 0.4);
-        margin-top: 20px;
-        margin-bottom: 30px;
-        color: white;
-    }
-    .weather-temp { font-size: 64px; font-weight: 800; margin: 0; text-shadow: 2px 2px 4px rgba(0,0,0,0.2); }
-    .weather-city { font-size: 32px; font-weight: bold; margin-bottom: 5px; }
-    .weather-desc { font-size: 20px; font-weight: 500; opacity: 0.9; }
-    .weather-detail { font-size: 14px; margin-top: 10px; opacity: 0.8; }
-    
-    /* Yan menü butonu */
-    section[data-testid="stSidebar"] button { text-align: left; }
-    </style>
-    """, unsafe_allow_html=True)
+def veritabanini_hazirla():
+    if "db_ready" in st.session_state:
+        return
+    with st.spinner("Film listesi hazırlanıyor. İlk açılışta birkaç dakika sürebilir..."):
+        try:
+            vector_store.initialize_vector_db()
+        except Exception as e:
+            print("Veritabanı hatası:", e)
+            st.error("Film listesi hazırlanamadı. PINECONE_API_KEY değerini ve internet bağlantını denetle.")
+            st.stop()
+    st.session_state.db_ready = True
 
-    # 1. UI ve Konum Al
-    konum_verisi, is_process_triggered = web_connection.render_ui_and_get_location()
 
-    # 2. ANA İŞLEM (GPS/Manuel)
-    if is_process_triggered and konum_verisi:
-        # Eğer yeni bir üst konum geldiyse çalıştır
-        if konum_verisi != st.session_state.last_top_location or st.session_state.weather_cache is None:
-            with st.spinner(f"🚀 '{konum_verisi}' analiz ediliyor..."):
-                w = weather_set.get_weather_data(konum_verisi)
-                
-                if w.get("error"):
-                    st.error(w["error"])
-                else:
-                    st.session_state.weather_cache = w
-                    st.session_state.last_top_location = konum_verisi
-                    
-                    # İlk Sorgu
-                    prefs = f"Tercih: {kategori_secim}, İçecek: {icecek_secim}"
-                    q = f"{w['condition']} {w['current_degree']} derece {prefs}"
-                    movies = vector_store.search_by_weather(q, "movies")
-                    drinks = vector_store.search_by_weather(q, "drinks")
-                    
-                    st.session_state.messages = []
-                    resp = ai_assistant.get_chat_response([], w, movies, drinks, user_preferences=prefs)
-                    st.session_state.messages.append({"role": "assistant", "content": resp})
+def guncel_hava(konum):
+    """Her çalışmada sorulur; yanıt 10 dakika önbellekte kalır. Servis anlık düşerse son bilinen hava durur."""
+    w = weather_set.get_weather_data(konum)
+    son = st.session_state.get("son_hava")
+    if w.get("error"):
+        st.error(w["error"])
+        if not son:
+            return None
+        st.session_state.konum, w = son
+    st.session_state.son_hava = (st.session_state.konum, w)
+    return w
 
-    # --- EKRAN GÖSTERİMİ ---
-    
-    # HAVA DURUMU KARTI
-    if st.session_state.weather_cache:
-        w = st.session_state.weather_cache
-        country_display = w.get('country', 'TR')
 
-        st.markdown(f"""
-        <div class="weather-card">
-            <div class="weather-desc">{w['condition']}</div>
-            <div class="weather-city">{w['city']}</div>
-            <div class="weather-temp">{w['current_degree']}°C</div>
-            <div class="weather-detail">{country_display} | Nem: %{w['humidity']}</div>
-        </div>
-        """, unsafe_allow_html=True)
-        
-        # SOHBET ALANI
-        st.subheader("💬 Sohbet")
-        
-        for msg in st.session_state.messages:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
+def secki(w, film_secim, yerli, icecek_secim):
+    """Öneri kartları. Özetler listeden gelir; yapay zekâ yanıt vermese de ekranda kalır."""
+    tur = st.session_state.setdefault("tur", 0)
+    filmler = vector_store.film_kartlari(w["condition"], w["current_degree"], film_secim, yerli, tur)
+    icecekler = vector_store.icecek_kartlari(w["current_degree"], icecek_secim, tur)
 
-        # CHAT INPUT
-        if prompt := st.chat_input("Başka bir yer? (Örn: Urla) veya 'Film öner'"):
-            st.session_state.messages.append({"role": "user", "content": prompt})
-            with st.chat_message("user"):
-                st.markdown(prompt)
+    baslik, dugme = st.columns([3, 1], vertical_alignment="bottom")
+    baslik.subheader("Bu havada izle")
+    if dugme.button("🎲 Başka öner", use_container_width=True):
+        st.session_state.tur += 1
+        st.rerun()
+    if filmler:
+        st.markdown(gorunum.kartlar(map(gorunum.film_karti, filmler)), unsafe_allow_html=True)
+    else:
+        st.info("Bu seçimle film bulamadım. Yan menüden türü değiştir.")
+    st.subheader("Yanında iç")
+    st.markdown(gorunum.kartlar(map(gorunum.icecek_karti, icecekler)), unsafe_allow_html=True)
+    return filmler, icecekler
 
-            # Dedektif
-            new_city = ai_assistant.extract_city_request(prompt)
-            active_w = st.session_state.weather_cache
-            location_changed = False
 
-            # Şehir değişimi
-            if new_city:
-                with st.status(f"🌍 {new_city} aranıyor...") as status:
-                    new_w_data = weather_set.get_weather_data(new_city)
-                    if not new_w_data.get("error"):
-                        st.session_state.weather_cache = new_w_data
-                        active_w = new_w_data
-                        status.update(label=f"✅ {new_w_data['city']} bulundu!", state="complete")
-                        location_changed = True
-                    else:
-                        status.update(label="❌ Bulunamadı", state="error")
-            
-            # Cevap Üret
-            if active_w:
-                prefs = f"Tür: {kategori_secim}, İçecek: {icecek_secim}"
-                search_q = f"{active_w['condition']} {active_w['current_degree']} derece {prompt} {prefs}"
-                
-                movies = vector_store.search_by_weather(search_q, "movies")
-                drinks = vector_store.search_by_weather(search_q, "drinks")
-                
-                with st.spinner("Yazıyor..."):
-                    ai_response = ai_assistant.get_chat_response(
-                        st.session_state.messages, active_w, movies, drinks, user_preferences=prefs
-                    )
-                
-                st.session_state.messages.append({"role": "assistant", "content": ai_response})
-                with st.chat_message("assistant"):
-                    st.markdown(ai_response)
+def main():
+    st.set_page_config(page_title="VibeWeather", page_icon="🦆", layout="centered")
 
-                try:
-                    conn = sqlite3.connect('vibeweather_chat.db')
-                    c = conn.cursor()
-                    c.execute("INSERT INTO chats (request, response) VALUES (?, ?)", (prompt, ai_response))
-                    conn.commit()
-                    conn.close()
-                except: pass
+    eksik = eksik_anahtarlar()
+    if eksik:
+        st.error("Eksik API anahtarı: " + ", ".join(eksik))
+        st.info("`.env.example` dosyasını `.env` adıyla kopyala, anahtarları doldur ve uygulamayı yeniden başlat. "
+                "Streamlit Cloud'da aynı adları **Settings > Secrets** bölümüne ekle.")
+        st.stop()
 
-                if location_changed:
-                    time.sleep(1)
-                    st.rerun()
+    film_secim, yerli, icecek_secim = yan_menu()
+    st.session_state.setdefault("messages", [])
+
+    st.markdown(gorunum.STIL + "<h1 style='text-align:center;color:#ff6b35;padding-bottom:0'>VibeWeather 🦆</h1>"
+                "<p style='text-align:center;opacity:.8'>Ne izlerken ne içersin?</p>", unsafe_allow_html=True)
+    soruluyor = web_connection.konum_al()
+    w = guncel_hava(st.session_state.konum) if st.session_state.konum else None
+    if not w:
+        st.markdown(gorunum.bekleme(soruluyor), unsafe_allow_html=True)
+        return
+    # Hava önce görünür; film listesinin ilk yüklenmesi onu bekletmez.
+    st.markdown(gorunum.sahne(w), unsafe_allow_html=True)
+
+    veritabanini_hazirla()
+    filmler, icecekler = secki(w, film_secim, yerli, icecek_secim)
+
+    st.subheader("💬 Sohbet")
+    mesajlar = st.session_state.messages
+    tercih = f"Tür: {film_secim}, İçecek: {icecek_secim}" + (", yalnızca Türk yapımı" if yerli else "")
+    # Kartlar değişince ilk yorum da yenilenir; kullanıcı sohbete başladıysa yazdıklarına dokunulmaz.
+    anahtar = (w["city"], w["condition"], film_secim, yerli, icecek_secim, st.session_state.tur)
+    if st.session_state.get("yorum_anahtari") != anahtar and not any(m["role"] == "user" for m in mesajlar):
+        with st.spinner("Yazıyor..."):
+            yorum = ai_assistant.get_chat_response([], w, "\n".join("• " + f["text"] for f in filmler),
+                                                   "\n".join(f"• {i['ad']}: {i['aciklama']}" for i in icecekler), tercih, acilis=True)
+        mesajlar[:] = [{"role": "assistant", "content": yorum}]
+    st.session_state.yorum_anahtari = anahtar
+
+    konusma = st.container()
+    for msg in mesajlar:
+        konusma.chat_message(msg["role"]).markdown(msg["content"])
+
+    # Kutu bir kabın içinde: sayfanın altına sabitlenseydi Streamlit açılışta oraya kayar, hava durumu görünmezdi.
+    if prompt := st.container().chat_input("Film, içecek veya başka bir şehir sor"):
+        mesajlar.append({"role": "user", "content": prompt})
+        konusma.chat_message("user").markdown(prompt)
+
+        yer_degisti = False
+        if yeni_yer := ai_assistant.extract_city_request(prompt):
+            yeni = weather_set.get_weather_data(yeni_yer)
+            if not yeni.get("error"):
+                w, yer_degisti = yeni, True
+                st.session_state.konum, st.session_state.konum_iste = yeni_yer, False
+
+        sorgu = f"{w['condition']} {w['current_degree']} derece {prompt}"
+        istek = f"{prompt} türk yapımı" if yerli else prompt
+        filmler = vector_store.search_by_weather(sorgu, "movies", film_secim, istek)
+        icecekler = vector_store.search_by_weather(sorgu, "drinks", icecek_secim, prompt)
+        with konusma.chat_message("assistant"), st.spinner("Yazıyor..."):
+            yanit = ai_assistant.get_chat_response(mesajlar, w, filmler, icecekler, tercih)
+            st.markdown(yanit)
+        mesajlar.append({"role": "assistant", "content": yanit})
+        st.session_state.gecmis.append((prompt, yanit))
+        if yer_degisti:
+            st.rerun()
+
 
 if __name__ == '__main__':
     main()
