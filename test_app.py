@@ -218,7 +218,8 @@ class Listeler(unittest.TestCase):
         self.assertLessEqual(set(arastirma), set(filmler))
         for kimlik, (ozet, kaynak) in arastirma.items():
             self.assertEqual(filmler[kimlik]["ozet"], ozet)
-            self.assertEqual(bool(ozet), kaynak == "web" or kaynak.startswith(("en:", "http")), kimlik)
+            self.assertTrue(ozet, kimlik)  # eski özet yerine yenisi yazılmadan kaldırılmasın
+            self.assertTrue(kaynak == "web" or kaynak.startswith(("en:", "http")), kimlik)
         kart = gorunum.film_karti(vector_store.film_kaydi("x", "Ad", "Film", "Dram", "Bir özet.", kaynak="en:Some Film")[2])
         self.assertIn("https://en.wikipedia.org/wiki/Some_Film", kart)
         self.assertNotIn("<script", gorunum.film_karti({**filmler["Q174555"], "kaynak": 'http://x/"><script>'}))
