@@ -16,10 +16,11 @@ from turler import kucult, turkce_turler
 
 INDEX_NAME = "vibeweather-db"
 # Liste değişince sondaki sayıyı artır: yayındaki uygulama yeni listeyi o zaman yükler.
-ALANLAR = {"movies": "movies-4", "drinks": "drinks-4"}
+ALANLAR = {"movies": "movies-5", "drinks": "drinks-4"}
 FILM_DOSYASI = Path(__file__).parent / "veri" / "filmler.json.gz"
 OZET_DOSYASI = FILM_DOSYASI.with_name("ozetler.json.gz")
 ELLE_OZET = FILM_DOSYASI.with_name("elle_ozetler.json")
+ARASTIRMA = FILM_DOSYASI.with_name("arastirma_ozetleri.json.gz")
 PINECONE_API_KEY = anahtar("PINECONE_API_KEY")
 
 # --- EKSTRA MANUEL FİLM/DİZİ LİSTESİ (ÖZEL SEÇKİ) ---
@@ -81,7 +82,7 @@ def film_etiketleri(turler):
     return [ad for ad, (kok, _) in FILM_TURLERI.items() if re.search(kok, metin)]
 
 
-def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None, tum_turler="", yerli=False, sayfa="", kadro=(), kart=None):
+def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None, tum_turler="", yerli=False, sayfa="", kadro=(), kart=None, kaynak=""):
     """Aranacak metin, ekranda görünecek metin ve süzme bilgisi."""
     etiket = film_etiketleri(tum_turler or turler)
     ruh = " ".join(FILM_TURLERI[e][1] for e in etiket)
@@ -91,7 +92,7 @@ def film_kaydi(kimlik, ad, tip, turler, ozet="", baglam="", yil=None, sira=None,
     bilgi = " • ".join(x for x in (tip, str(yil or ""), turler) if x)
     kadro = ", ".join(kadro) if len(kadro) > 1 else ""  # tek ad çoğunlukla bir yan roldür
     yazi = f"**{ad}** ({bilgi})" + (f" — {ozet}" if ozet else "") + (f" Oyuncular: {kadro}." if kadro else "")
-    kayit = {"text": yazi, "type": "movie", "etiket": etiket, "ad": ad, "tip": tip, "bilgi": bilgi, "ozet": ozet, "kadro": kadro, "sayfa": sayfa,
+    kayit = {"text": yazi, "type": "movie", "etiket": etiket, "ad": ad, "tip": tip, "bilgi": bilgi, "ozet": ozet, "kadro": kadro, "sayfa": sayfa, "kaynak": kaynak,
              "yerli": yerli, "ozetli": bool(ozet), "kart": bool(ozet) if kart is None else kart}
     if sira is not None:
         kayit["sira"] = sira
@@ -107,6 +108,8 @@ def film_kayitlari():
     with gzip.open(OZET_DOSYASI, "rt", encoding="utf-8") as d:
         vikipedi = json.load(d)
     elle = json.loads(ELLE_OZET.read_text(encoding="utf-8"))
+    with gzip.open(ARASTIRMA, "rt", encoding="utf-8") as d:
+        arastirma = json.load(d)
     secki = {kucult(m["title"]) for m in MANUAL_MOVIES}
     for sira, f in enumerate(filmler + vikipedi["yeni"]):
         if f["id"] in vikipedi["atilan"] or (kucult(f["ad"]) in secki and f.get("yerli")):
@@ -115,12 +118,14 @@ def film_kayitlari():
         # Listede en çok üç ülke var, üçü doluysa Türkiye sığmamış olabilir.
         yerli = f.get("yerli", False) and (not f["ulke"] or "Türkiye" in f["ulke"] or len(f["ulke"]) > 2)
         sayfa, ozet, kadro = vikipedi["ozet"].get(f["id"], ("", "", []))
-        ozet = ozet or elle.get(f["id"], "")
+        # Karşılaştırmada düzeltilen özet Vikipedi'den kısaltılanın yerine geçer; boşsa eskisi bilerek kaldırılmıştır.
+        yeni, kaynak = arastirma.get(f["id"], (None, ""))
+        ozet = (ozet or elle.get(f["id"], "")) if yeni is None else yeni
         ek = ", ".join(f["ulke"])
         if f["yonetmen"]:
             ek += "; yönetmen: " + ", ".join(f["yonetmen"])
         kayitlar.append(film_kaydi(f["id"], f["ad"], f["tip"], ", ".join(f["tur"][:3]), ozet, ek, yil=f["yil"], sira=sira,
-                                   tum_turler=", ".join(f["tur"]), yerli=yerli, sayfa=sayfa, kadro=kadro))
+                                   tum_turler=", ".join(f["tur"]), yerli=yerli, sayfa=sayfa, kadro=kadro, kaynak=kaynak))
     return kayitlar
 
 

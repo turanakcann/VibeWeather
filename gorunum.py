@@ -150,7 +150,14 @@ def bekleme(soruluyor):
 
 
 def film_karti(f):
-    kaynak = (f'<a href="https://tr.wikipedia.org/wiki/{quote(f["sayfa"].replace(" ", "_"))}" target="_blank" rel="noopener">Vikipedi</a>' if f.get("sayfa") else "")
+    baglar = []
+    if f.get("sayfa"):
+        baglar.append(("https://tr.wikipedia.org/wiki/" + quote(f["sayfa"].replace(" ", "_")), "Vikipedi"))
+    if f.get("kaynak", "").startswith("en:"):
+        baglar.append(("https://en.wikipedia.org/wiki/" + quote(f["kaynak"][3:].replace(" ", "_")), "İngilizce Vikipedi"))
+    elif f.get("kaynak", "").startswith("http"):
+        baglar.append((f["kaynak"], "Kaynak"))
+    kaynak = ", ".join(f'<a href="{escape(u, quote=True)}" target="_blank" rel="noopener nofollow">{ad}</a>' for u, ad in baglar)
     kadro = f'{escape(f["kadro"])}' if f.get("kadro") else ""
     alt = "<br>".join(x for x in (kadro, kaynak) if x)
     return (f'<div class="kart"><b>{"📺" if f["tip"] == "Dizi" else "🎬"} {escape(f["ad"])}</b><div class="bilgi">{escape(f["bilgi"].replace(" • ", ", "))}</div>'

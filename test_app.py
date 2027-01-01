@@ -210,6 +210,19 @@ class Listeler(unittest.TestCase):
         elle = json.loads(vector_store.ELLE_OZET.read_text(encoding="utf-8"))
         self.assertLessEqual(set(elle), set(filmler))
 
+    def test_arastirma_ozetleri_kaynakli(self):
+        """Araştırılan özet kartta görünür ve hangi sayfadan yazıldığı bellidir."""
+        with gzip.open(vector_store.ARASTIRMA, "rt", encoding="utf-8") as d:
+            arastirma = json.load(d)
+        filmler = {k: m for k, _, m in vector_store.film_kayitlari()}
+        self.assertLessEqual(set(arastirma), set(filmler))
+        for kimlik, (ozet, kaynak) in arastirma.items():
+            self.assertEqual(filmler[kimlik]["ozet"], ozet)
+            self.assertEqual(bool(ozet), kaynak.startswith(("en:", "http")), kimlik)
+        kart = gorunum.film_karti(vector_store.film_kaydi("x", "Ad", "Film", "Dram", "Bir özet.", kaynak="en:Some Film")[2])
+        self.assertIn("https://en.wikipedia.org/wiki/Some_Film", kart)
+        self.assertNotIn("<script", gorunum.film_karti({**filmler["Q174555"], "kaynak": 'http://x/"><script>'}))
+
     def test_icecekler_tam(self):
         self.assertEqual(len({i["id"] for i in ICECEKLER}), len(ICECEKLER))
         for i in ICECEKLER:

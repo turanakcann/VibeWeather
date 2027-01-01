@@ -38,7 +38,7 @@ def yan_menu():
 
         st.markdown("---")
         st.caption("Hava: [Open-Meteo](https://open-meteo.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). "
-                   "Film ve diziler: [Wikidata](https://www.wikidata.org) (CC0). Özetler: [Vikipedi](https://tr.wikipedia.org) yazarları, kısaltılarak "
+                   "Film ve diziler: [Wikidata](https://www.wikidata.org) (CC0). Özetler: [Vikipedi](https://tr.wikipedia.org) yazarları, kısaltılarak; bir bölümü yapay zekâ ile Türkçe yazıldı "
                    "([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.tr)).")
     return film, yerli, icecek
 
