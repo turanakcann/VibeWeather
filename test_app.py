@@ -201,8 +201,8 @@ class Listeler(unittest.TestCase):
         """Kısa önyazılar bir daha kaybolmasın: bilinenlerin çoğunda ve binlerce Türk yapımında Türkçe özet olmalı."""
         filmler = {k: m for k, _, m in vector_store.film_kayitlari()}
         ozetli = [m for m in filmler.values() if m["kart"]]
-        self.assertGreater(len(ozetli), 7000)
-        self.assertGreater(sum(m["yerli"] for m in ozetli), 1900)
+        self.assertGreater(len(ozetli), 21000)
+        self.assertGreater(sum(m["yerli"] for m in ozetli), 3900)
         self.assertGreater(sum(m["kart"] for m in list(filmler.values())[:600]), 400)
         for m in ozetli:
             self.assertTrue(30 <= len(m["ozet"]) <= 300, m["ad"])
@@ -218,7 +218,7 @@ class Listeler(unittest.TestCase):
         self.assertLessEqual(set(arastirma), set(filmler))
         for kimlik, (ozet, kaynak) in arastirma.items():
             self.assertEqual(filmler[kimlik]["ozet"], ozet)
-            self.assertEqual(bool(ozet), kaynak.startswith(("en:", "http")), kimlik)
+            self.assertEqual(bool(ozet), kaynak == "web" or kaynak.startswith(("en:", "http")), kimlik)
         kart = gorunum.film_karti(vector_store.film_kaydi("x", "Ad", "Film", "Dram", "Bir özet.", kaynak="en:Some Film")[2])
         self.assertIn("https://en.wikipedia.org/wiki/Some_Film", kart)
         self.assertNotIn("<script", gorunum.film_karti({**filmler["Q174555"], "kaynak": 'http://x/"><script>'}))

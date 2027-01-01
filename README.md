@@ -40,7 +40,7 @@ VibeWeather:
 * **Embedding Model:** `paraphrase-multilingual-MiniLM-L12-v2` (Sentence Transformers)
 * **Weather Data:** [Open-Meteo](https://open-meteo.com/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); ticari olmayan kullanım için ücretsiz, günde 10.000 istekten az)
 * **Data Source:** [Wikidata](https://www.wikidata.org) (CC0, yaklaşık 23 bin film ve dizi, 5 bini Türk yapımı, `veri/filmler.json.gz`), [gamzeyy/film_data](https://huggingface.co/datasets/gamzeyy/film_data) (Hugging Face), içecek listesi (`icecekler.py`)
-* **Özetler:** [Türkçe Vikipedi](https://tr.wikipedia.org) yazarları, kısaltılarak, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.tr) (`veri/ozetler.json.gz` bu lisansla dağıtılır; her kartta maddeye bağlantı vardır). Maddesinde konusu yazmayan bilinen yapımların özeti `veri/elle_ozetler.json` içindedir. `veri/arastirma_ozetleri.json.gz` içindeki özetler, İngilizce Vikipedi maddesi okunarak veya internette araştırılarak yapay zekâ ile Türkçe yazıldı; hepsinin kaynağı kartta bağlantılıdır. İngilizce Vikipedi'den yazılanlar da CC BY-SA 4.0 ile dağıtılır
+* **Özetler:** [Türkçe Vikipedi](https://tr.wikipedia.org) yazarları, kısaltılarak, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.tr) (`veri/ozetler.json.gz` bu lisansla dağıtılır; her kartta maddeye bağlantı vardır). Maddesinde konusu yazmayan bilinen yapımların özeti `veri/elle_ozetler.json` içindedir. `veri/arastirma_ozetleri.json.gz` içindeki özetler, İngilizce Vikipedi maddesi okunarak veya internette araştırılarak yapay zekâ ile Türkçe yazıldı; kaynak bilinen bir siteyse kartta bağlantısı vardır. Güvenilir konu bulunamayan yapımlar özetsizdir. İngilizce Vikipedi'den yazılanlar da CC BY-SA 4.0 ile dağıtılır
 
 ---
 
