@@ -38,7 +38,7 @@ VibeWeather:
 * **Vector Database:** [Pinecone](https://www.pinecone.io/)
 * **Embedding Model:** `paraphrase-multilingual-MiniLM-L12-v2` (Sentence Transformers)
 * **Weather Data:** [WeatherAPI](https://www.weatherapi.com/)
-* **Data Source:** [gamzeyy/film_data](https://huggingface.co/datasets/gamzeyy/film_data) (Hugging Face) & Custom Gourmet Drink Dataset
+* **Data Source:** [Wikidata](https://www.wikidata.org) (CC0, yaklaşık 19 bin film ve dizi, `veri/filmler.json.gz`), [gamzeyy/film_data](https://huggingface.co/datasets/gamzeyy/film_data) (Hugging Face) ve kaynaklı Türkçe içecek listesi (`icecekler.py`)
 
 ---
 
@@ -73,7 +73,7 @@ Python 3.11 veya üstü gerekir. Projeyi kendi bilgisayarınızda çalıştırma
     ```bash
     streamlit run app.py
     ```
-    İlk açılışta dil modeli iner ve film veritabanı Pinecone'a yüklenir; bu birkaç dakika sürebilir. Sonraki açılışlarda beklenmez.
+    İlk açılışta dil modeli iner ve film veritabanı Pinecone'a yüklenir; bu birkaç dakika sürebilir. Sonraki açılışlarda beklenmez. Film listesi Wikidata'dan gelir, ek anahtar istemez; yenilemek için `python veri/film_cek.py` çalıştırıp `vector_store.py` içindeki `ALANLAR` sayısını artırın.
 
 5.  **Testler (isteğe bağlı, anahtar gerekmez):**
     ```bash

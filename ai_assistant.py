@@ -54,6 +54,8 @@ def get_chat_response(messages_history, weather_info, movie_data, drink_data, us
     
     ⚠️ KESİN KURALLAR (GUARDRAILS):
     1. SADECE Film/Dizi, İçecek ve Hava Durumu konuş. Başka konuları (siyaset, spor vb.) nazikçe reddet.
+    2. Önerilerini VERİTABANI ÖNERİLERİ listesinden seç. Konusunu kesin bilmediğin yapımın konusunu uydurma; türünü ve yılını söylemen yeter.
+    3. İçecekler için sağlık faydası iddia etme.
     
     📝 CEVAP FORMATI VE STİLİ (ÖNEMLİ):
     - **Ton:** Samimi, enerjik ve emojili olsun.

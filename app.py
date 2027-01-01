@@ -32,7 +32,7 @@ def main():
         kategori_secim = st.selectbox("🎬 Film Türü:", film_kategorileri, key="sb_film")
         
         icecek_kategorileri = [
-            "Karışık (Önerilen)", "Sıcak", "Soğuk", "Kahve", "Çay", "Meyveli", "Alkolsüz Kokteyl"
+            "Karışık (Önerilen)", "Sıcak", "Soğuk", "Kahve", "Çay", "Meyveli", "Alkolsüz Kokteyl", "Yöresel"
         ]
         icecek_secim = st.selectbox("🥤 İçecek:", icecek_kategorileri, key="sb_icecek")
         
@@ -58,9 +58,11 @@ def main():
             st.session_state.messages = []
             st.rerun()
 
+        st.caption("Film ve dizi bilgileri: [Wikidata](https://www.wikidata.org) (CC0)")
+
     # --- BAŞLANGIÇ ---
     if "db_ready" not in st.session_state:
-        with st.spinner("Sistem hazırlanıyor..."):
+        with st.spinner("Sistem hazırlanıyor. Film listesi ilk kez yükleniyorsa birkaç dakika sürebilir..."):
             try:
                 vector_store.initialize_vector_db()
             except Exception as e:
@@ -115,9 +117,9 @@ def main():
                     
                     # İlk Sorgu
                     prefs = f"Tercih: {kategori_secim}, İçecek: {icecek_secim}"
-                    q = f"{w['condition']} {w['current_degree']} derece {prefs}"
-                    movies = vector_store.search_by_weather(q, "movies")
-                    drinks = vector_store.search_by_weather(q, "drinks")
+                    q = f"{w['condition']} {w['current_degree']} derece"
+                    movies = vector_store.search_by_weather(q, "movies", kategori_secim)
+                    drinks = vector_store.search_by_weather(q, "drinks", icecek_secim)
                     
                     st.session_state.messages = []
                     resp = ai_assistant.get_chat_response([], w, movies, drinks, user_preferences=prefs)
@@ -172,10 +174,10 @@ def main():
             # Cevap Üret
             if active_w:
                 prefs = f"Tür: {kategori_secim}, İçecek: {icecek_secim}"
-                search_q = f"{active_w['condition']} {active_w['current_degree']} derece {prompt} {prefs}"
+                search_q = f"{active_w['condition']} {active_w['current_degree']} derece {prompt}"
                 
-                movies = vector_store.search_by_weather(search_q, "movies")
-                drinks = vector_store.search_by_weather(search_q, "drinks")
+                movies = vector_store.search_by_weather(search_q, "movies", kategori_secim, prompt)
+                drinks = vector_store.search_by_weather(search_q, "drinks", icecek_secim, prompt)
                 
                 with st.spinner("Yazıyor..."):
                     ai_response = ai_assistant.get_chat_response(
